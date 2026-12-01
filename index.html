@@ -118,7 +118,7 @@
     </span>
   </div>
 
-  <!-- 日历（东八区自动生成） -->
+  <!-- 日历 -->
   <div class="calendar" id="calendarContainer"></div>
 
   <div class="frozen-alert" id="frozenAlert">⚠ 当日面板已被上位方冻结，无法编辑</div>
@@ -166,10 +166,8 @@
 
 <script>
 (function () {
-  /* ============================================================
-     ★ 必须修改：FIREBASE_URL 填你的数据库链接
-     ============================================================ */
-  var FIREBASE_URL = ""; 
+  // 你的专属 Firebase 数据库链接
+  var FIREBASE_URL = "https://quest-panel-default-rtdb.firebaseio.com"; 
   var ROLE = (new URLSearchParams(location.search).get('role') === 'dom') ? 'dom' : 'sub';
 
   // --- 界面元素 ---
@@ -186,15 +184,14 @@
   document.body.classList.add('role-' + ROLE);
 
   // --- 全局状态 ---
-  var dbState = {}; // 格式: { "2026-12-01": { tasks: [], isLocked: false, rules: "", comment: "" } }
-  var currentDate = ""; // 当前选中的日期 YYYY-MM-DD
+  var dbState = {};
+  var currentDate = "";
   var cloudRef = null;
   var cloudOn = false;
 
   // --- 日期处理 (强制东八区) ---
   function getT8Date(offset = 0) {
     var now = new Date();
-    // 转换为 UTC+8 时间
     var utc8 = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (8 * 3600000) + offset * 86400000);
     return utc8;
   }
@@ -235,7 +232,6 @@
     }
   }
 
-  // --- 本地存储逻辑（无 Firebase 时） ---
   function loadLocal() {
     var d = localStorage.getItem('dq_v4');
     if (d) dbState = JSON.parse(d);
@@ -247,7 +243,6 @@
     else localStorage.setItem('dq_v4', JSON.stringify(dbState));
   }
 
-  // --- 确保某天数据结构存在 ---
   function ensureDayData(dateStr) {
     if (!dbState[dateStr]) {
       dbState[dateStr] = {
@@ -264,10 +259,8 @@
     }
   }
 
-  // --- 渲染日历 ---
   function renderCalendar() {
     calendarContainer.innerHTML = '';
-    // 显示今天及未来2天，过去2天
     for (let i = -2; i <= 2; i++) {
       var d = getT8Date(i);
       var dateStr = formatDate(d);
@@ -280,29 +273,25 @@
       el.addEventListener('click', function() {
         currentDate = dateStr;
         ensureDayData(currentDate);
-        renderCalendar(); // 更新高亮
-        render(); // 重绘当天数据
+        renderCalendar(); 
+        render(); 
       });
       calendarContainer.appendChild(el);
     }
   }
 
-  // --- 核心渲染逻辑 ---
   function render() {
     var dayData = dbState[currentDate];
     if (!dayData) return;
 
-    // 日期显示
     document.getElementById('topDate').textContent = currentDate;
 
-    // 1. 冻结状态
     mainPanel.classList.toggle('is-locked', dayData.isLocked);
     if (ROLE === 'dom') {
       freezeBtn.textContent = dayData.isLocked ? '🔓 解冻面板' : '🔒 冻结面板';
       freezeBtn.classList.toggle('active', dayData.isLocked);
     }
 
-    // 2. 任务列表
     taskContainer.innerHTML = '';
     var doneCount = 0;
     dayData.tasks.forEach(function(t, index) {
@@ -310,7 +299,6 @@
       var el = document.createElement('div');
       el.className = 'task' + (t.done ? ' done' : '');
       
-      // Sub端只能点击，Dom端点击修改，长按删除
       el.innerHTML = `
         <div class="box">✓</div>
         <div style="flex:1">
@@ -322,11 +310,9 @@
       el.addEventListener('click', function(e) {
         if (dayData.isLocked) return;
         if (ROLE === 'sub') {
-          // Sub 只能切换完成状态
           dayData.tasks[index].done = !dayData.tasks[index].done;
           save(); render();
         } else {
-          // Dom 点击直接编辑任务
           var newTitle = prompt("修改任务名称:", t.title);
           if (newTitle !== null && newTitle.trim() !== "") {
             var newDesc = prompt("修改任务要求:", t.desc);
@@ -337,7 +323,6 @@
         }
       });
 
-      // Dom 专属：长按删除任务
       if (ROLE === 'dom') {
         var timer;
         el.addEventListener('touchstart', function() {
@@ -363,13 +348,11 @@
       taskContainer.appendChild(el);
     });
 
-    // 进度条
     document.getElementById('ovNum').textContent = doneCount + ' / ' + dayData.tasks.length;
     document.getElementById('dailyCnt').textContent = doneCount + '/' + dayData.tasks.length;
     var pct = dayData.tasks.length === 0 ? 0 : (doneCount / dayData.tasks.length * 100);
     document.getElementById('ovFill').style.width = pct + '%';
 
-    // 3. 规章墙
     var rulesDisplay = document.getElementById('rulesDisplay');
     if (ROLE === 'dom') {
       rulesDisplay.innerHTML = dayData.rules.replace(/\n/g, '<br>');
@@ -385,7 +368,6 @@
       rulesDisplay.onclick = null;
     }
 
-    // 4. 评语
     var cmtDisplay = document.getElementById('cmtDisplay');
     if (ROLE === 'dom') {
       cmtDisplay.innerHTML = '';
@@ -404,7 +386,6 @@
     }
   }
 
-  // --- Dom 操作事件 ---
   freezeBtn.addEventListener('click', function() {
     var dayData = dbState[currentDate];
     dayData.isLocked = !dayData.isLocked;
@@ -426,9 +407,7 @@
     render();
   });
 
-  // 启动
   init();
-
 })();
 </script>
 </body>
