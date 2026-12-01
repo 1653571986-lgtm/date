@@ -13,118 +13,159 @@
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{min-height:100%}
+  
+  /* 全局警告红光闪烁特效 */
+  @keyframes redFlash { 0%{box-shadow: inset 0 0 0 0 rgba(255,61,99,0);} 50%{box-shadow: inset 0 0 50px 10px rgba(255,61,99,0.5);} 100%{box-shadow: inset 0 0 0 0 rgba(255,61,99,0);} }
+  .alert-flash { animation: redFlash 0.8s ease-in-out 3; }
+
+  /* 安全词模式（全屏变白） */
+  body.safe-mode { background: #f0f4f8 !important; color: #333; }
+  body.safe-mode .panel { background: #fff; border-color: #cbd5e1; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+  body.safe-mode .txt, body.safe-mode .title, body.safe-mode .greet { color: #1e293b !important; }
+  body.safe-mode .dim { color: #64748b !important; }
+  body.safe-mode .task, body.safe-mode .chal, body.safe-mode .ai { border-color: #e2e8f0 !important; background: #f8fafc !important; }
+
   body{
     font-family:var(--sans);color:var(--txt);
     background:radial-gradient(900px 520px at 50% -12%, rgba(28,84,148,.38), transparent 70%), var(--bg);
     display:flex;justify-content:center;padding:18px 10px 40px;
-    -webkit-font-smoothing:antialiased;
+    -webkit-font-smoothing:antialiased; transition: background 0.5s;
   }
   body.role-dom{ background:radial-gradient(900px 520px at 50% -12%, rgba(120,30,70,.30), transparent 70%), var(--bg); }
 
   .panel{
-    position:relative;width:100%;max-width:440px;padding:14px 14px 16px;
-    border-radius:14px;background:linear-gradient(180deg,#0d131c 0%,#070a0f 100%);
+    position:relative;width:100%;max-width:440px;padding:14px;border-radius:14px;
+    background:linear-gradient(180deg,#0d131c 0%,#070a0f 100%);
     border:1px solid rgba(90,150,220,.18);
     box-shadow:0 0 0 1px rgba(0,0,0,.7),0 30px 70px -25px rgba(0,140,255,.30);
-    overflow:hidden;
+    transition: all 0.5s;
   }
   body.role-dom .panel{border-color:rgba(255,61,99,.28);}
   
   /* 顶部状态栏 */
   .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;
-    font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;color:var(--dim);text-transform:uppercase}
-  .right-meta{display:flex;align-items:center;gap:6px}
-  .role-badge{font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid}
-  .role-badge.sub{color:var(--neon);border-color:rgba(57,255,158,.45);background:rgba(57,255,158,.08)}
-  .role-badge.dom{color:var(--red);border-color:rgba(255,61,99,.5);background:rgba(255,61,99,.1)}
-  .net-dot{width:7px;height:7px;border-radius:50%;background:var(--orange);box-shadow:0 0 8px var(--orange);}
+    font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+  .date-btn{color:var(--cyan);cursor:pointer;border-bottom:1px dashed var(--cyan);padding-bottom:2px;}
+  .right-meta{display:flex;align-items:center;gap:8px}
+  .score-badge{color:var(--gold);font-weight:bold;font-size:12px;}
+  .role-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;border:1px solid}
+  .role-badge.sub{color:var(--neon);border-color:rgba(57,255,158,.45)}
+  .role-badge.dom{color:var(--red);border-color:rgba(255,61,99,.5)}
+  .net-dot{width:7px;height:7px;border-radius:50%;background:var(--orange);}
   .net-dot.online{background:var(--neon);box-shadow:0 0 8px var(--neon);}
 
-  /* 日历 */
-  .calendar{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:4px;}
-  .cal-day{
-    flex:1;min-width:45px;text-align:center;padding:6px 0;border-radius:6px;
-    background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);
-    font-family:var(--mono);font-size:9px;color:var(--dim);cursor:pointer;
-  }
-  .cal-day.active{background:rgba(77,225,255,.15);border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 10px rgba(77,225,255,.2);}
-  .cal-day span{display:block;font-size:14px;font-weight:bold;color:#fff;margin-top:3px;}
-  .cal-day.active span{color:var(--cyan);}
-
-  /* 头部问候语 */
-  .greet{font-size:15.5px;font-weight:700;color:#eaf2ff;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;}
-  .greet-sub{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-bottom:12px;}
+  /* 弹出日历面板 */
+  .cal-popup{display:none;background:#0d131c;border:1px solid rgba(77,225,255,.3);border-radius:8px;padding:10px;margin-bottom:12px;}
+  .cal-popup.show{display:block;}
+  .cal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-family:var(--mono);color:var(--cyan);font-weight:bold;}
+  .cal-header button{background:transparent;border:none;color:var(--cyan);font-size:16px;padding:0 10px;}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;}
+  .cal-week{font-size:9px;color:var(--dim);margin-bottom:5px;}
+  .cal-day{font-size:12px;padding:6px 0;border-radius:4px;cursor:pointer;color:#e2ecfa;}
+  .cal-day:hover{background:rgba(255,255,255,.1);}
+  .cal-day.today{color:var(--orange);border:1px solid rgba(255,162,58,.5);}
+  .cal-day.active{background:var(--cyan);color:#000;font-weight:bold;}
+  .cal-day.empty{visibility:hidden;}
 
   /* 进度条 */
   .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;}
   .bar > i{display:block;height:100%;background:linear-gradient(90deg,#4de1ff,#39ff9e);width:0%;transition:width .4s;}
-  
-  .sec-h{display:flex;align-items:center;justify-content:space-between;margin:15px 0 7px;
-    font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
+  .sec-h{display:flex;justify-content:space-between;margin:15px 0 7px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
 
   /* 冻结提示 */
-  .frozen-alert{
-    display:none;background:rgba(255,61,99,.15);border:1px solid var(--red);
-    color:var(--red);padding:10px;border-radius:8px;text-align:center;
-    font-family:var(--mono);font-size:11px;margin-bottom:10px;
-  }
-  .is-locked .frozen-alert{display:block;}
-  .is-locked .task, .is-locked .chal-btn, .is-locked .pen, .is-locked .editable {pointer-events:none;opacity:0.6;filter:grayscale(0.8);}
+  .frozen-alert{display:none;background:rgba(255,61,99,.15);border:1px solid var(--red);color:var(--red);padding:10px;border-radius:8px;text-align:center;font-size:11px;margin-bottom:10px;}
+  .is-locked .task, .is-locked .chal-btn, .is-locked .ai {pointer-events:none;opacity:0.6;filter:grayscale(0.8);}
 
-  /* 任务卡 */
+  /* 任务卡与打卡 */
   .task{display:flex;gap:9px;padding:8px;margin-bottom:6px;border-radius:7px;
     background:rgba(255,255,255,.022);border:1px solid rgba(120,170,230,.09);
-    border-left:2px solid var(--orange);cursor:pointer;user-select:none;transition:all .2s;}
+    border-left:2px solid var(--orange);cursor:pointer;transition:all .2s;}
+  .task.pending{border-left-color:var(--gold); background:rgba(255,210,87,.05);}
   .task.done{border-left-color:var(--neon);background:rgba(57,255,158,.05);}
   .task .box{width:15px;height:15px;border:1.5px solid #5f7189;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:transparent;flex-shrink:0;}
   .task.done .box{background:var(--neon);border-color:var(--neon);color:#000;}
+  .task.pending .box{background:var(--gold);border-color:var(--gold);color:#000;}
   .task .title{font-size:12.5px;font-weight:600;color:#e2ecfa;display:flex;justify-content:space-between;}
   .task .desc{font-size:10.5px;color:#7d90a8;margin-top:3px;}
-  
-  /* 限时挑战 */
+  .task .proof{font-size:10px;color:var(--gold);margin-top:4px;background:rgba(255,210,87,.1);padding:4px;border-radius:4px;}
+
+  /* 倒计时 */
   .chal{background:rgba(77,225,255,.05);border:1px solid rgba(77,225,255,.2);border-radius:8px;padding:10px;margin-bottom:10px;}
-  .chal-name{font-size:12.5px;font-weight:bold;color:#fff;margin-bottom:4px;}
-  .chal-desc{font-size:10px;color:#7d90a8;margin-bottom:8px;}
-  .cd{font-family:var(--mono);font-size:22px;color:var(--cyan);font-weight:bold;text-shadow:0 0 10px rgba(77,225,255,.4);margin-bottom:8px;}
-  .chal-btn{width:100%;padding:8px;border-radius:6px;border:1px solid var(--cyan);background:rgba(77,225,255,.1);color:var(--cyan);font-family:var(--mono);font-size:11px;cursor:pointer;text-align:center;}
-
-  /* 规章墙 & 评语 */
-  .rules-box{background:rgba(255,210,87,.05);border:1px solid rgba(255,210,87,.2);border-radius:8px;padding:10px;margin-bottom:10px;font-size:10.5px;line-height:1.6;color:#b8c8da;}
-  .rules-box ul{padding-left:15px;margin-top:5px;}
-  .rules-box li{margin-bottom:4px;}
+  .cd{font-family:var(--mono);font-size:22px;color:var(--cyan);font-weight:bold;margin-bottom:8px;}
+  .chal-btn{width:100%;padding:8px;border-radius:6px;border:1px solid var(--cyan);background:rgba(77,225,255,.1);color:var(--cyan);font-size:11px;cursor:pointer;}
   
-  .cmt-box{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.2);border-radius:8px;padding:10px;font-size:11px;line-height:1.6;color:#eaf2ff;}
-  .cmt-box textarea{width:100%;background:rgba(0,0,0,.2);border:1px solid var(--dim);color:#fff;padding:5px;border-radius:4px;font-family:var(--sans);resize:vertical;margin-top:5px;}
+  /* 徽章 */
+  .ach{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .ai{padding:7px 8px;border-radius:7px;border:1px solid rgba(255,210,87,.3);background:linear-gradient(150deg,rgba(255,210,87,.085),transparent);cursor:pointer;}
+  .ai.lock{border-color:rgba(120,170,230,.12);background:rgba(255,255,255,.02);opacity:0.6;}
+  .ai .an{font-size:11px;font-weight:600;color:var(--gold);}
+  .ai.lock .an{color:#4d5c70;}
 
-  /* Dom 操作按钮 */
-  .dom-actions{display:none;margin-top:15px;padding-top:10px;border-top:1px dashed rgba(120,170,230,.2);gap:10px;}
+  /* 评语 */
+  .cmt-box{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.2);border-radius:8px;padding:10px;font-size:11px;color:#eaf2ff;}
+  .cmt-box textarea{width:100%;background:rgba(0,0,0,.2);border:1px solid var(--dim);color:#fff;padding:5px;margin-top:5px;}
+
+  /* Dom 控制台 */
+  .dom-actions{display:none;margin-top:15px;padding-top:10px;border-top:1px dashed rgba(120,170,230,.2);gap:6px;flex-wrap:wrap;}
   body.role-dom .dom-actions{display:flex;}
-  .btn-dom{flex:1;padding:10px;border-radius:6px;font-family:var(--mono);font-size:11px;font-weight:bold;cursor:pointer;text-align:center;border:1px solid;background:transparent;}
+  .btn-dom{flex:1;min-width:30%;padding:10px 0;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;border:1px solid;background:transparent;}
+  .btn-warn{color:var(--red);border-color:var(--red);}
+  .btn-hb{color:var(--cyan);border-color:var(--cyan);}
   .btn-freeze{color:var(--orange);border-color:var(--orange);}
-  .btn-freeze.active{color:var(--neon);border-color:var(--neon);}
-  .btn-add{color:var(--cyan);border-color:var(--cyan);}
+  .btn-add{color:var(--neon);border-color:var(--neon);}
 
-  .sync-hint{margin-top:10px;text-align:center;font-family:var(--mono);font-size:8.5px;color:#3d4a5c;}
+  /* 安全词按钮 (Sub) */
+  .safe-btn{display:none; width:100%; margin-top:20px; padding:12px; background:rgba(255,61,99,.1); border:1px solid var(--red); color:var(--red); border-radius:8px; font-weight:bold; font-size:13px; text-align:center; cursor:pointer;}
+  body.role-sub .safe-btn{display:block;}
+
+  /* 弹窗遮罩 */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:none;flex-direction:column;justify-content:center;align-items:center;padding:20px;text-align:center;}
+  .overlay.show{display:flex;}
+  .ov-box{background:#0d131c;border:1px solid var(--cyan);padding:20px;border-radius:12px;width:100%;max-width:320px;}
+  .ov-box h3{color:var(--cyan);margin-bottom:15px;font-size:18px;}
+  .ov-btn{width:100%;padding:10px;margin-top:10px;border-radius:6px;border:none;font-weight:bold;font-size:14px;cursor:pointer;}
+
 </style>
 </head>
 <body>
 
+<!-- 心跳检测弹窗 -->
+<div class="overlay" id="hbOverlay">
+  <div class="ov-box">
+    <h3>💓 上位方呼叫</h3>
+    <p style="font-size:12px;margin-bottom:10px;">请在 <span id="hbTimer" style="color:var(--red);font-size:18px;font-weight:bold;">60</span> 秒内响应</p>
+    <button class="ov-btn" id="hbBtn" style="background:var(--cyan);color:#000;">我在这里 (点击响应)</button>
+  </div>
+</div>
+
+<!-- 警告弹窗 -->
+<div class="overlay" id="warnOverlay">
+  <div class="ov-box" style="border-color:var(--red);">
+    <h3 style="color:var(--red);">⚠ 警告</h3>
+    <p id="warnText" style="font-size:14px;margin-bottom:15px;color:#fff;"></p>
+    <button class="ov-btn" id="warnBtn" style="background:var(--red);color:#fff;">我知道错了</button>
+  </div>
+</div>
+
 <div class="panel" id="mainPanel">
   <div class="topbar">
-    <span id="topDate">DATE</span>
+    <span class="date-btn" id="dateBtn">加载中...</span>
     <span class="right-meta">
+      <span class="score-badge" id="scoreDisplay">🏆 0</span>
       <span class="net-dot" id="netDot"></span>
       <span class="role-badge" id="roleBadge">SUB</span>
     </span>
   </div>
 
-  <!-- 日历 -->
-  <div class="calendar" id="calendarContainer"></div>
+  <div class="cal-popup" id="calPopup">
+    <div class="cal-header"><button id="prevMonth">&lt;</button><span id="calMonthTitle"></span><button id="nextMonth">&gt;</button></div>
+    <div class="cal-grid" id="calGrid"></div>
+  </div>
 
-  <div class="frozen-alert" id="frozenAlert">⚠ 当日面板已被上位方冻结，无法编辑</div>
+  <div class="frozen-alert">⚠ 当日面板已被上位方冻结</div>
 
-  <div class="greet">今天也要做个乖孩子。</div>
-  <div class="greet-sub">—— 规矩就是规矩，别让我说第二遍。</div>
+  <div class="greet" id="greetText">今天也要做个乖孩子。</div>
+  <div class="greet-sub">—— 规矩就是规矩。</div>
 
   <div style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:5px;color:var(--dim);">
     <span>今日完成度</span><span id="ovNum">0 / 0</span>
@@ -136,29 +177,28 @@
 
   <div class="sec-h"><span>限时挑战</span></div>
   <div class="chal">
-    <div class="chal-name">跪姿静默 · 三十分钟</div>
-    <div class="chal-desc">双膝跪地、背部挺直。点击开始后不得移动，中断即重置。</div>
+    <div class="chal-name" style="font-size:12.5px;font-weight:bold;color:#fff;">跪姿静默 · 三十分钟</div>
     <div class="cd" id="cdTimer">30:00</div>
     <button class="chal-btn" id="chalBtn">▶ 开始挑战</button>
   </div>
 
-  <div class="sec-h"><span>规章墙</span></div>
-  <div class="rules-box editable" id="rulesDisplay">
-    加载中...
-  </div>
+  <div class="sec-h"><span>成就徽章</span></div>
+  <div class="ach" id="badgeContainer"></div>
+  <button class="btn-dom btn-add" id="addBadgeBtn" style="width:100%;margin-top:5px;display:none;">+ 新增徽章</button>
 
   <div class="sec-h"><span>DADDY 评语</span></div>
-  <div class="cmt-box" id="cmtDisplay">
-    暂无评语
-  </div>
+  <div class="cmt-box" id="cmtDisplay"></div>
 
-  <!-- Dom 专属操作区 -->
   <div class="dom-actions">
-    <button class="btn-dom btn-add" id="addTaskBtn">+ 新增任务</button>
-    <button class="btn-dom btn-freeze" id="freezeBtn">🔒 冻结面板</button>
+    <button class="btn-dom btn-warn" id="warnBtnDom">🚨 警告</button>
+    <button class="btn-dom btn-hb" id="hbBtnDom">💓 心跳</button>
+    <button class="btn-dom btn-freeze" id="freezeBtn">🔒 冻结</button>
+    <button class="btn-dom btn-add" id="addTaskBtn" style="flex:100%;">+ 新增任务</button>
   </div>
 
-  <div class="sync-hint" id="syncHint">SYNC · 等待连接</div>
+  <button class="safe-btn" id="safeBtn">🛑 触发安全词（紧急暂停）</button>
+
+  <div class="sync-hint" id="syncHint" style="margin-top:10px;text-align:center;font-size:8.5px;color:#3d4a5c;">SYNC · 等待连接</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.7.0/firebase-app-compat.js"></script>
@@ -166,246 +206,303 @@
 
 <script>
 (function () {
-  // 你的专属 Firebase 数据库链接
   var FIREBASE_URL = "https://quest-panel-default-rtdb.firebaseio.com"; 
   var ROLE = (new URLSearchParams(location.search).get('role') === 'dom') ? 'dom' : 'sub';
 
-  // --- 界面元素 ---
   var mainPanel = document.getElementById('mainPanel');
   var netDot = document.getElementById('netDot');
-  var syncHint = document.getElementById('syncHint');
-  var calendarContainer = document.getElementById('calendarContainer');
   var taskContainer = document.getElementById('taskContainer');
-  var freezeBtn = document.getElementById('freezeBtn');
-  var addTaskBtn = document.getElementById('addTaskBtn');
+  var badgeContainer = document.getElementById('badgeContainer');
+  var cmtDisplay = document.getElementById('cmtDisplay');
   
   document.getElementById('roleBadge').textContent = ROLE.toUpperCase();
   document.getElementById('roleBadge').className = 'role-badge ' + ROLE;
   document.body.classList.add('role-' + ROLE);
+  if(ROLE === 'dom') document.getElementById('addBadgeBtn').style.display = 'block';
 
-  // --- 全局状态 ---
   var dbState = {};
   var currentDate = "";
   var cloudRef = null;
-  var cloudOn = false;
+  var isApplyingRemote = false; // 防止循环触发
 
-  // --- 日期处理 (强制东八区) ---
-  function getT8Date(offset = 0) {
+  // --- 日期处理 ---
+  function getT8Date() {
     var now = new Date();
-    var utc8 = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (8 * 3600000) + offset * 86400000);
-    return utc8;
+    return new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (8 * 3600000));
   }
   function formatDate(dateObj) {
-    var y = dateObj.getFullYear();
-    var m = String(dateObj.getMonth() + 1).padStart(2, '0');
-    var d = String(dateObj.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+    return `${dateObj.getFullYear()}-${String(dateObj.getMonth()+1).padStart(2,'0')}-${String(dateObj.getDate()).padStart(2,'0')}`;
   }
+  var todayStr = formatDate(getT8Date());
+  currentDate = todayStr;
 
   // --- 初始化 ---
   function init() {
-    currentDate = formatDate(getT8Date());
-    renderCalendar();
-
+    document.getElementById('dateBtn').textContent = currentDate;
     if (FIREBASE_URL && typeof firebase !== 'undefined') {
-      try {
-        firebase.initializeApp({ databaseURL: FIREBASE_URL });
-        cloudRef = firebase.database().ref('dq/panel_v4');
-        cloudOn = true;
-        netDot.classList.add('online');
-        syncHint.textContent = 'SYNC · 云端已连接';
-        
-        cloudRef.on('value', function(snap) {
-          var data = snap.val();
-          dbState = data || {};
+      firebase.initializeApp({ databaseURL: FIREBASE_URL });
+      cloudRef = firebase.database().ref('dq/panel_v6'); // 新版本号
+      netDot.classList.add('online');
+      document.getElementById('syncHint').textContent = 'SYNC · 云端已连接';
+      
+      cloudRef.on('value', function(snap) {
+        var data = snap.val();
+        if (data) {
+          dbState = data;
           ensureDayData(currentDate);
+          checkAlerts();
           render();
-        });
-      } catch(e) {
-        cloudOn = false;
-        syncHint.textContent = 'SYNC · 连接失败，本地模式';
-        loadLocal();
-      }
+        } else {
+          ensureDayData(currentDate);
+          save();
+        }
+      });
     } else {
-      syncHint.textContent = 'SYNC · 未配置云端 (仅本机生效)';
-      loadLocal();
+      document.getElementById('syncHint').textContent = 'SYNC · 仅本机生效';
+      ensureDayData(currentDate);
+      render();
     }
   }
 
-  function loadLocal() {
-    var d = localStorage.getItem('dq_v4');
-    if (d) dbState = JSON.parse(d);
-    ensureDayData(currentDate);
-    render();
-  }
   function save() {
-    if (cloudOn && cloudRef) cloudRef.set(dbState);
-    else localStorage.setItem('dq_v4', JSON.stringify(dbState));
+    if (cloudRef) cloudRef.set(dbState);
+    else localStorage.setItem('dq_v6', JSON.stringify(dbState));
   }
 
   function ensureDayData(dateStr) {
     if (!dbState[dateStr]) {
       dbState[dateStr] = {
-        isLocked: false,
+        isLocked: false, score: 0, safeMode: false,
+        alert: { text: "", time: 0 }, heartbeat: { time: 0, reply: 0 },
         tasks: [
-          { id: "1", title: "晨间静默", desc: "下床静立三分钟", done: false },
-          { id: "2", title: "饮水管控", desc: "饮水1200ml分四次", done: false }
+          { id: "1", title: "晨间静默", desc: "下床静立三分钟", status: "todo", proof: "", points: 10 },
+          { id: "2", title: "饮水管控", desc: "分四次汇报", status: "todo", proof: "", points: 15 }
         ],
-        rules: "1. 每日必须完成所有必做任务。\n2. 未经允许不可触碰自己。\n3. 汇报需及时，不可敷衍。",
-        comment: "今天也要乖乖的。",
-        chalState: "ready",
-        chalStart: 0
+        badges: [{ id: "b1", name: "全勤", desc: "连续3天", unlocked: true }],
+        comment: "乖一点。",
+        chalState: "ready", chalStart: 0
       };
     }
   }
 
-  function renderCalendar() {
-    calendarContainer.innerHTML = '';
-    for (let i = -2; i <= 2; i++) {
-      var d = getT8Date(i);
-      var dateStr = formatDate(d);
-      var weekDays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-      
-      var el = document.createElement('div');
-      el.className = 'cal-day' + (dateStr === currentDate ? ' active' : '');
-      el.innerHTML = `${weekDays[d.getDay()]}<span>${d.getDate()}</span>`;
-      
-      el.addEventListener('click', function() {
-        currentDate = dateStr;
-        ensureDayData(currentDate);
-        renderCalendar(); 
-        render(); 
-      });
-      calendarContainer.appendChild(el);
-    }
-  }
-
-  function render() {
+  // --- 监听警告、心跳与安全词 ---
+  function checkAlerts() {
     var dayData = dbState[currentDate];
     if (!dayData) return;
 
-    document.getElementById('topDate').textContent = currentDate;
-
-    mainPanel.classList.toggle('is-locked', dayData.isLocked);
-    if (ROLE === 'dom') {
-      freezeBtn.textContent = dayData.isLocked ? '🔓 解冻面板' : '🔒 冻结面板';
-      freezeBtn.classList.toggle('active', dayData.isLocked);
+    // 1. 安全词模式
+    if (dayData.safeMode) {
+      document.body.classList.add('safe-mode');
+      document.getElementById('greetText').textContent = "🛑 安全模式已触发，请立即沟通。";
+      return; // 安全模式下停止其他渲染逻辑
+    } else {
+      document.body.classList.remove('safe-mode');
+      document.getElementById('greetText').textContent = "今天也要做个乖孩子。";
     }
 
+    // 2. 警告弹窗 (Sub端)
+    if (ROLE === 'sub' && dayData.alert.time > (Date.now() - 5000)) {
+      // 5秒内的新警告
+      if (!document.getElementById('warnOverlay').classList.contains('show')) {
+        document.getElementById('warnText').textContent = dayData.alert.text;
+        document.getElementById('warnOverlay').classList.add('show');
+        mainPanel.classList.add('alert-flash');
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        setTimeout(() => mainPanel.classList.remove('alert-flash'), 3000);
+      }
+    }
+
+    // 3. 心跳弹窗 (Sub端)
+    if (ROLE === 'sub' && dayData.heartbeat.time > 0 && dayData.heartbeat.reply === 0) {
+      document.getElementById('hbOverlay').classList.add('show');
+      var left = 60 - Math.floor((Date.now() - dayData.heartbeat.time) / 1000);
+      document.getElementById('hbTimer').textContent = left > 0 ? left : 0;
+      if (left <= 0) {
+         // 超时未响应，Dom端可看到（这里简化处理，只关闭弹窗）
+         document.getElementById('hbOverlay').classList.remove('show');
+      } else {
+         setTimeout(checkAlerts, 1000);
+      }
+    } else {
+      document.getElementById('hbOverlay').classList.remove('show');
+    }
+  }
+
+  // --- 渲染主逻辑 ---
+  function render() {
+    var dayData = dbState[currentDate];
+    if (!dayData || dayData.safeMode) return;
+
+    document.getElementById('scoreDisplay').textContent = '🏆 ' + dayData.score;
+    
+    // 冻结
+    mainPanel.classList.toggle('is-locked', dayData.isLocked);
+    if (ROLE === 'dom') {
+      var fBtn = document.getElementById('freezeBtn');
+      fBtn.textContent = dayData.isLocked ? '🔓 解冻' : '🔒 冻结';
+    }
+
+    // 任务
     taskContainer.innerHTML = '';
-    var doneCount = 0;
+    var doneCount = 0, pendingCount = 0;
     dayData.tasks.forEach(function(t, index) {
-      if (t.done) doneCount++;
-      var el = document.createElement('div');
-      el.className = 'task' + (t.done ? ' done' : '');
+      if (t.status === 'done') doneCount++;
+      if (t.status === 'pending') pendingCount++;
       
+      var el = document.createElement('div');
+      el.className = 'task ' + t.status;
       el.innerHTML = `
         <div class="box">✓</div>
         <div style="flex:1">
-          <div class="title">${t.title}</div>
+          <div class="title">${t.title} <span style="font-size:9px;color:var(--gold)">+${t.points}分</span></div>
           <div class="desc">${t.desc}</div>
+          ${t.proof ? `<div class="proof">汇报: ${t.proof}</div>` : ''}
         </div>
       `;
       
-      el.addEventListener('click', function(e) {
+      el.addEventListener('click', function() {
         if (dayData.isLocked) return;
+        
         if (ROLE === 'sub') {
-          dayData.tasks[index].done = !dayData.tasks[index].done;
-          save(); render();
-        } else {
-          var newTitle = prompt("修改任务名称:", t.title);
-          if (newTitle !== null && newTitle.trim() !== "") {
-            var newDesc = prompt("修改任务要求:", t.desc);
-            dayData.tasks[index].title = newTitle;
-            dayData.tasks[index].desc = newDesc || t.desc;
+          if (t.status === 'todo') {
+            var proof = prompt("请提交完成凭证/汇报:");
+            if (proof !== null) {
+              t.proof = proof || "已执行";
+              t.status = 'pending';
+              save(); render();
+            }
+          } else if (t.status === 'pending') {
+            alert("等待上位方审核中...");
+          } else {
+            if(confirm("确定取消完成状态？")) { t.status = 'todo'; save(); render(); }
+          }
+        } else { // Dom端
+          if (t.status === 'pending') {
+            if (confirm("审核通过吗？(取消则驳回)")) {
+              t.status = 'done';
+              dayData.score += t.points;
+            } else {
+              t.status = 'todo';
+              t.proof = "";
+              // 自动添加惩罚
+              alert("已驳回，请手动在惩罚中添加。");
+            }
             save(); render();
+          } else {
+            var newTitle = prompt("修改任务名称:", t.title);
+            if (newTitle) { t.title = newTitle; save(); render(); }
           }
         }
       });
 
+      // Dom端长按删除
       if (ROLE === 'dom') {
         var timer;
-        el.addEventListener('touchstart', function() {
-          timer = setTimeout(function() {
-            if(confirm('确定删除该任务？')) {
-              dayData.tasks.splice(index, 1);
-              save(); render();
-            }
-          }, 800);
-        });
-        el.addEventListener('touchend', function() { clearTimeout(timer); });
-        el.addEventListener('mousedown', function() {
-          timer = setTimeout(function() {
-            if(confirm('确定删除该任务？')) {
-              dayData.tasks.splice(index, 1);
-              save(); render();
-            }
-          }, 800);
-        });
-        el.addEventListener('mouseup', function() { clearTimeout(timer); });
+        el.addEventListener('touchstart', () => { timer = setTimeout(() => { if(confirm('删除?')) { dayData.tasks.splice(index, 1); save(); render(); } }, 800); });
+        el.addEventListener('touchend', () => clearTimeout(timer));
       }
 
       taskContainer.appendChild(el);
     });
 
     document.getElementById('ovNum').textContent = doneCount + ' / ' + dayData.tasks.length;
-    document.getElementById('dailyCnt').textContent = doneCount + '/' + dayData.tasks.length;
-    var pct = dayData.tasks.length === 0 ? 0 : (doneCount / dayData.tasks.length * 100);
-    document.getElementById('ovFill').style.width = pct + '%';
+    document.getElementById('ovFill').style.width = (doneCount / dayData.tasks.length * 100) + '%';
 
-    var rulesDisplay = document.getElementById('rulesDisplay');
-    if (ROLE === 'dom') {
-      rulesDisplay.innerHTML = dayData.rules.replace(/\n/g, '<br>');
-      rulesDisplay.style.cursor = 'pointer';
-      rulesDisplay.onclick = function() {
-        if (dayData.isLocked) { alert('请先解冻面板再修改'); return; }
-        var newRules = prompt("编辑规章墙(换行符有效):", dayData.rules);
-        if (newRules !== null) { dayData.rules = newRules; save(); render(); }
+    // 徽章
+    badgeContainer.innerHTML = '';
+    dayData.badges.forEach((b, index) => {
+      var el = document.createElement('div');
+      el.className = 'ai ' + (b.unlocked ? '' : 'lock');
+      el.innerHTML = `<div class="an">${b.unlocked ? '🏅' : '🔒'} ${b.name}</div>`;
+      el.onclick = () => {
+        if(ROLE === 'sub') { b.unlocked = !b.unlocked; save(); render(); }
       };
-    } else {
-      rulesDisplay.innerHTML = dayData.rules.replace(/\n/g, '<br>');
-      rulesDisplay.style.cursor = 'default';
-      rulesDisplay.onclick = null;
-    }
+      // Dom长按删除
+      if (ROLE === 'dom') {
+        var timer;
+        el.addEventListener('touchstart', () => { timer = setTimeout(() => { if(confirm('删除?')) { dayData.badges.splice(index, 1); save(); render(); } }, 800); });
+        el.addEventListener('touchend', () => clearTimeout(timer));
+      }
+      badgeContainer.appendChild(el);
+    });
 
-    var cmtDisplay = document.getElementById('cmtDisplay');
+    // 评语
     if (ROLE === 'dom') {
-      cmtDisplay.innerHTML = '';
-      var ta = document.createElement('textarea');
-      ta.rows = 3;
-      ta.value = dayData.comment || "";
-      ta.placeholder = "输入今日评语...";
-      ta.disabled = dayData.isLocked;
-      ta.onblur = function() {
-        dayData.comment = ta.value;
-        save();
-      };
-      cmtDisplay.appendChild(ta);
+      cmtDisplay.innerHTML = `<textarea rows="2" id="cmtTa">${dayData.comment || ''}</textarea>`;
+      document.getElementById('cmtTa').onblur = function() { dayData.comment = this.value; save(); };
     } else {
-      cmtDisplay.innerHTML = dayData.comment ? dayData.comment.replace(/\n/g, '<br>') : '暂无评语';
+      cmtDisplay.innerHTML = dayData.comment.replace(/\n/g, '<br>');
     }
   }
 
-  freezeBtn.addEventListener('click', function() {
-    var dayData = dbState[currentDate];
-    dayData.isLocked = !dayData.isLocked;
-    save();
-    render();
-  });
+  // --- Dom 操作 ---
+  document.getElementById('warnBtnDom').onclick = function() {
+    var text = prompt("输入警告内容:");
+    if (text) {
+      dbState[currentDate].alert = { text: text, time: Date.now() };
+      save();
+    }
+  };
 
-  addTaskBtn.addEventListener('click', function() {
-    var dayData = dbState[currentDate];
-    if(dayData.isLocked) { alert('请先解冻面板'); return; }
-    
-    var title = prompt("请输入任务名称:");
-    if (!title) return;
-    var desc = prompt("请输入具体要求:");
-    if (!desc) desc = "按要求执行";
-    
-    dayData.tasks.push({ id: Date.now().toString(), title: title, desc: desc, done: false });
+  document.getElementById('hbBtnDom').onclick = function() {
+    dbState[currentDate].heartbeat = { time: Date.now(), reply: 0 };
     save();
-    render();
-  });
+    alert("心跳已发送，等待回应。");
+  };
+
+  document.getElementById('freezeBtn').onclick = function() {
+    dbState[currentDate].isLocked = !dbState[currentDate].isLocked;
+    save(); render();
+  };
+
+  document.getElementById('addTaskBtn').onclick = function() {
+    var title = prompt("任务名称:");
+    if (title) {
+      dbState[currentDate].tasks.push({ id: Date.now().toString(), title: title, desc: "按要求执行", status: "todo", proof: "", points: 10 });
+      save(); render();
+    }
+  };
+
+  document.getElementById('addBadgeBtn').onclick = function() {
+    var name = prompt("徽章名称:");
+    if (name) {
+      dbState[currentDate].badges.push({ id: Date.now().toString(), name: name, unlocked: false });
+      save(); render();
+    }
+  };
+
+  // --- Sub 操作 ---
+  document.getElementById('hbBtn').onclick = function() {
+    dbState[currentDate].heartbeat.reply = Date.now();
+    save();
+    document.getElementById('hbOverlay').classList.remove('show');
+  };
+
+  document.getElementById('warnBtn').onclick = function() {
+    document.getElementById('warnOverlay').classList.remove('show');
+  };
+
+  document.getElementById('safeBtn').onclick = function() {
+    if(confirm("确定要触发安全词吗？这将立刻暂停所有任务并通知上位方。")) {
+      dbState[currentDate].safeMode = true;
+      save();
+    }
+  };
+
+  // 安全模式下点击顶部恢复（仅Dom可恢复）
+  document.getElementById('greetText').onclick = function() {
+    if (ROLE === 'dom' && dbState[currentDate].safeMode) {
+      if(confirm("解除安全模式？")) {
+        dbState[currentDate].safeMode = false;
+        save();
+      }
+    }
+  };
+
+  // 全局每秒刷新UI（处理心跳倒计时和时间流逝）
+  setInterval(function() {
+    if (dbState[currentDate]) checkAlerts();
+  }, 1000);
 
   init();
 })();
