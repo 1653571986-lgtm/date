@@ -38,6 +38,14 @@
   }
   .role-badge.sub{background:var(--accent2)}
 
+  /* 积分面板 */
+  .score-board{
+    display:flex;align-items:center;gap:8px;background:var(--panel2);
+    padding:5px 14px;border-radius:10px;border:1px solid var(--border);
+    font-size:14px;font-weight:700;margin-left:10px;
+  }
+  .score-board span{color:var(--accent);font-size:18px}
+
   /* 日历 */
   .calendar-wrap{display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap}
   .cal-btn{
@@ -218,6 +226,10 @@
     Quest Panel
   </div>
   <span id="roleBadge" class="role-badge">DOM</span>
+  
+  <div class="score-board">
+    🏆 总积分: <span id="totalScore">0</span>
+  </div>
 
   <div class="calendar-wrap">
     <button class="cal-btn" id="calPrev" title="前一天">‹</button>
@@ -244,8 +256,9 @@
         <span class="count" id="dailyCount">0</span>
       </div>
 
-      <!-- dom 发布表单 -->
+      <!-- dom 发布/编辑表单 -->
       <div id="dailyForm" class="hidden" style="display:flex;flex-direction:column;gap:10px">
+        <input type="hidden" id="dEditId" value="">
         <div class="row-2">
           <div class="field"><label>任务名称</label><input id="dName" maxlength="40" placeholder="例如：晨间阅读"></div>
           <div class="field"><label>完成增加分数</label><input id="dPlus" type="number" min="0" step="1" value="10"></div>
@@ -253,7 +266,10 @@
         <div class="field"><label>任务描述</label><textarea id="dDesc" maxlength="200" placeholder="描述任务的具体内容"></textarea></div>
         <div class="row-2">
           <div class="field"><label>未完成扣除分数</label><input id="dMinus" type="number" min="0" step="1" value="5"></div>
-          <div class="field" style="justify-content:flex-end"><button class="btn" id="dAddBtn">发布任务</button></div>
+          <div class="field" style="justify-content:flex-end;flex-direction:row;gap:8px">
+            <button class="btn ghost hidden" id="dCancelBtn">取消</button>
+            <button class="btn" id="dAddBtn">发布任务</button>
+          </div>
         </div>
       </div>
 
@@ -263,16 +279,20 @@
     <!-- 成就 -->
     <div class="card" id="cardAch">
       <div class="card-title">
-        <span>🏆 成就</span>
+        <span>🏆 成就 (永久)</span>
         <span class="count" id="achCount">0</span>
       </div>
 
       <div id="achForm" class="hidden" style="display:flex;flex-direction:column;gap:10px">
+        <input type="hidden" id="aEditId" value="">
         <div class="field"><label>成就名称</label><input id="aName" maxlength="40" placeholder="例如：连续专注 7 天"></div>
         <div class="field"><label>成就描述</label><textarea id="aDesc" maxlength="200" placeholder="描述达成条件"></textarea></div>
         <div class="row-2">
           <div class="field"><label>奖励分数</label><input id="aPlus" type="number" min="0" step="1" value="50"></div>
-          <div class="field" style="justify-content:flex-end"><button class="btn" id="aAddBtn">添加成就</button></div>
+          <div class="field" style="justify-content:flex-end;flex-direction:row;gap:8px">
+            <button class="btn ghost hidden" id="aCancelBtn">取消</button>
+            <button class="btn" id="aAddBtn">添加成就</button>
+          </div>
         </div>
       </div>
 
@@ -329,7 +349,7 @@
     <div class="warn-title">来自 DOM 端的警告</div>
     <div class="warn-text" id="warnText">—</div>
     <div class="warn-timer" id="warnTimer">59<span>s</span></div>
-    <button class="btn red" id="warnAck" disabled>请等待倒计时结束</button>
+    <button class="btn red" id="warnAck">我已收到主人的警告</button>
   </div>
 </dialog>
 
@@ -338,26 +358,19 @@
 
 <script type="module">
 /* ============================================================
-   Firebase 配置（已替换为你提供的 databaseURL）
+   Firebase 配置
    ============================================================ */
 const firebaseConfig = {
   databaseURL: "https://quest-panel-default-rtdb.firebaseio.com"
 };
 
-/* ============================================================
-   导入 Firebase v9 模块化 SDK
-   ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import {
-  getDatabase, ref, onValue, set, update, push, serverTimestamp
+  getDatabase, ref, onValue, set, update, push, serverTimestamp, remove
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
-/* ============================================================
-   常量与工具
-   ============================================================ */
 const TZ = "Asia/Shanghai";
 const $ = (sel) => document.querySelector(sel);
-const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 function todayKey() {
   return new Intl.DateTimeFormat("zh-CN", {
@@ -381,21 +394,14 @@ function toast(msg, type = "") {
 
 function escapeHtml(str) {
   if (str == null) return "";
-  return String(str)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-/* ============================================================
-   角色判定
-   ============================================================ */
 const params = new URLSearchParams(location.search);
 const role = params.get("role") === "sub" ? "sub" : "dom";
 const isDom = role === "dom";
 
-/* ============================================================
-   Firebase 初始化
-   ============================================================ */
 let app, db;
 try {
   app = initializeApp(firebaseConfig);
@@ -405,19 +411,16 @@ try {
   toast("Firebase 初始化失败", "err");
 }
 
-/* ============================================================
-   全局状态
-   ============================================================ */
 let selectedDate = todayKey();
 let currentDaily = {};
-let currentAch = {};
+let currentAch = {}; // 这里现在存放全局成就
 let frozen = false;
 let unsubscribeDateNodes = [];
 let warnDialogTimer = null;
 let audioCtx = null;
 
 /* ============================================================
-   角色 UI 初始化
+   UI 初始化 & 数据绑定
    ============================================================ */
 function initRoleUI() {
   const badge = $("#roleBadge");
@@ -439,11 +442,7 @@ function initRoleUI() {
   }
 }
 
-/* ============================================================
-   日历
-   ============================================================ */
 const calDateInput = $("#calDate");
-
 function setSelectedDate(key) {
   selectedDate = key;
   calDateInput.value = key;
@@ -454,9 +453,7 @@ function setSelectedDate(key) {
 function shiftDate(delta) {
   const d = new Date(selectedDate + "T00:00:00+08:00");
   d.setDate(d.getDate() + delta);
-  const key = new Intl.DateTimeFormat("zh-CN", {
-    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit"
-  }).format(d).replace(/\//g, "-");
+  const key = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d).replace(/\//g, "-");
   setSelectedDate(key);
 }
 
@@ -465,78 +462,116 @@ function initCalendar() {
   $("#calPrev").onclick = () => shiftDate(-1);
   $("#calNext").onclick = () => shiftDate(1);
   $("#calToday").onclick = () => setSelectedDate(todayKey());
-  calDateInput.onchange = () => {
-    if (calDateInput.value) setSelectedDate(calDateInput.value);
-  };
+  calDateInput.onchange = () => { if (calDateInput.value) setSelectedDate(calDateInput.value); };
 
   setInterval(() => {
-    $("#liveClock").textContent =
-      new Intl.DateTimeFormat("zh-CN", {
-        timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
-      }).format(new Date());
+    $("#liveClock").textContent = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
   }, 1000);
 }
 
 /* ============================================================
-   路径与日志
+   路径与操作
    ============================================================ */
 const dateRoot = () => `dates/${selectedDate}`;
 const dailyRef = () => ref(db, `${dateRoot()}/dailyTasks`);
-const achRef = () => ref(db, `${dateRoot()}/achievements`);
 const evalRef = () => ref(db, `${dateRoot()}/evaluation`);
 const logsRef = () => ref(db, `${dateRoot()}/logs`);
+const globalAchRef = () => ref(db, `global/achievements`);
 const globalFrozenRef = () => ref(db, "global/frozen");
 const globalWarnRef = () => ref(db, "global/warning");
 
 async function addLog(action, detail) {
   if (!db) return;
   const logRef = push(logsRef());
-  await set(logRef, {
-    role: isDom ? "dom" : "sub",
-    action,
-    detail: detail || "",
-    time: nowHHmm(),
-    ts: serverTimestamp()
-  });
+  await set(logRef, { role: isDom ? "dom" : "sub", action, detail: detail || "", time: nowHHmm(), ts: serverTimestamp() });
 }
 
-/* ============================================================
-   数据订阅
-   ============================================================ */
+// 监听全局数据，用于计算分数
+let allDatesData = {};
+let allAchData = {};
+
+function calculateTotalScore() {
+  let score = 0;
+  // 计算任务分数
+  Object.values(allDatesData).forEach(dateData => {
+    if (dateData.dailyTasks) {
+      Object.values(dateData.dailyTasks).forEach(t => {
+        if (t.submission) {
+          if (t.submission.status === 'approved') score += Number(t.plus || 0);
+          if (t.submission.status === 'failed') score -= Number(t.minus || 0);
+        }
+      });
+    }
+  });
+  // 计算成就分数（遍历所有历史日期的通过记录）
+  Object.values(allAchData).forEach(ach => {
+    if (ach.submissions) {
+      Object.values(ach.submissions).forEach(sub => {
+        if (sub.status === 'approved') score += Number(ach.plus || 0);
+      });
+    }
+  });
+  $("#totalScore").textContent = score;
+}
+
 function bindDateData() {
   unsubscribeDateNodes.forEach((fn) => { try { fn(); } catch (e) {} });
   unsubscribeDateNodes = [];
 
-  const u1 = onValue(dailyRef(), (snap) => {
+  // 监听当前日期的任务
+  unsubscribeDateNodes.push(onValue(dailyRef(), (snap) => {
     currentDaily = snap.val() || {};
     renderDaily();
-  });
-  unsubscribeDateNodes.push(u1);
+  }));
 
-  const u2 = onValue(achRef(), (snap) => {
-    currentAch = snap.val() || {};
-    renderAchievements();
-  });
-  unsubscribeDateNodes.push(u2);
-
-  const u3 = onValue(evalRef(), (snap) => {
+  // 监听当前日期的评价
+  unsubscribeDateNodes.push(onValue(evalRef(), (snap) => {
     renderEvaluation(snap.val());
-  });
-  unsubscribeDateNodes.push(u3);
+  }));
 
-  const u4 = onValue(logsRef(), (snap) => {
+  // 监听当前日期的日志
+  unsubscribeDateNodes.push(onValue(logsRef(), (snap) => {
     renderLogs(snap.val() || {});
+  }));
+}
+
+function initGlobalListeners() {
+  // 监听所有日期的数据（用于算分）
+  onValue(ref(db, 'dates'), (snap) => {
+    allDatesData = snap.val() || {};
+    calculateTotalScore();
   });
-  unsubscribeDateNodes.push(u4);
+
+  // 监听全局成就（不仅用于算分，也用于渲染成就列表）
+  onValue(globalAchRef(), (snap) => {
+    currentAch = snap.val() || {};
+    allAchData = currentAch;
+    renderAchievements();
+    calculateTotalScore();
+  });
+
+  // 监听冻结
+  onValue(globalFrozenRef(), (snap) => {
+    frozen = !!snap.val();
+    applyFrozenUI();
+  });
+
+  // 监听警告
+  let lastWarnId = null;
+  onValue(globalWarnRef(), (snap) => {
+    const val = snap.val();
+    if (!val || !val.text || val.id === lastWarnId) return;
+    lastWarnId = val.id;
+    if (!isDom) showWarningDialog(val.text);
+  });
 }
 
 /* ============================================================
-   渲染：日常任务
+   渲染部分
    ============================================================ */
 function renderDaily() {
   const list = $("#dailyList");
-  const entries = Object.entries(currentDaily)
-    .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+  const entries = Object.entries(currentDaily).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
   $("#dailyCount").textContent = entries.length;
 
   if (!entries.length) {
@@ -557,37 +592,39 @@ function renderDaily() {
 
     let subAction = "";
     if (!isDom && !frozen) {
-      if (!t.submission) {
-        subAction = `<button class="btn sm" data-act="apply-daily" data-id="${id}">申请完成</button>`;
-      } else if (status === "rejected") {
-        subAction = `<button class="btn sm ghost" data-act="reapply-daily" data-id="${id}">重新申请</button>`;
-      }
+      if (!t.submission) subAction = `<button class="btn sm" data-act="apply-daily" data-id="${id}">申请完成</button>`;
+      else if (status === "rejected") subAction = `<button class="btn sm ghost" data-act="reapply-daily" data-id="${id}">重新申请</button>`;
     }
-    if (!isDom && frozen && !t.submission) {
-      subAction = `<button class="btn sm" disabled>已冻结</button>`;
-    }
+    if (!isDom && frozen && !t.submission) subAction = `<button class="btn sm" disabled>已冻结</button>`;
 
     let domAction = "";
-    if (isDom && t.submission && status === "pending") {
-      domAction = `
-        <div class="reason-bar" data-id="${id}">
-          <button class="btn sm green" data-act="approve-daily" data-id="${id}">通过</button>
-          <button class="btn sm red" data-act="reject-daily" data-id="${id}">驳回</button>
-          <button class="btn sm ghost" data-act="fail-daily" data-id="${id}">不合格</button>
-        </div>
-        <div class="reason-bar hidden" data-reason-for="${id}">
-          <input placeholder="驳回理由（必填）" data-reason-input="${id}" maxlength="100">
-          <button class="btn sm red" data-act="confirm-reject-daily" data-id="${id}">确认驳回</button>
-          <button class="btn sm ghost" data-act="cancel-reject-daily" data-id="${id}">取消</button>
-        </div>
+    if (isDom) {
+      // 编辑和删除按钮
+      domAction += `
+        <button class="btn sm ghost" data-act="edit-daily" data-id="${id}">编辑</button>
+        <button class="btn sm red" data-act="del-daily" data-id="${id}">删除</button>
       `;
+      // 审核按钮
+      if (t.submission && status === "pending") {
+        domAction += `
+          <div class="reason-bar" data-id="${id}">
+            <button class="btn sm green" data-act="approve-daily" data-id="${id}">通过</button>
+            <button class="btn sm red" data-act="reject-daily" data-id="${id}">驳回</button>
+            <button class="btn sm ghost" data-act="fail-daily" data-id="${id}">不合格</button>
+          </div>
+          <div class="reason-bar hidden" data-reason-for="${id}">
+            <input placeholder="驳回理由（必填）" data-reason-input="${id}" maxlength="100">
+            <button class="btn sm red" data-act="confirm-reject-daily" data-id="${id}">确认</button>
+            <button class="btn sm ghost" data-act="cancel-reject-daily" data-id="${id}">取消</button>
+          </div>
+        `;
+      }
     }
 
     let submissionHtml = "";
     if (t.submission) {
       submissionHtml = `
-        <div style="font-size:12px;color:var(--muted);background:rgba(255,255,255,.03);
-                    padding:8px 10px;border-radius:8px;margin-top:2px">
+        <div style="font-size:12px;color:var(--muted);background:rgba(255,255,255,.03);padding:8px 10px;border-radius:8px;margin-top:2px">
           <div>📝 申请说明：${escapeHtml(t.submission.text || "（无文字）")}</div>
           ${t.submission.reason ? `<div style="margin-top:4px;color:#fca5a5">驳回理由：${escapeHtml(t.submission.reason)}</div>` : ""}
         </div>
@@ -612,53 +649,49 @@ function renderDaily() {
   }).join("");
 }
 
-/* ============================================================
-   渲染：成就
-   ============================================================ */
 function renderAchievements() {
   const list = $("#achList");
-  const entries = Object.entries(currentAch)
-    .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+  const entries = Object.entries(currentAch).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
   $("#achCount").textContent = entries.length;
 
   if (!entries.length) {
-    list.innerHTML = `<div class="empty">${isDom ? "暂无成就，在上方添加" : "今日暂无成就"}</div>`;
+    list.innerHTML = `<div class="empty">${isDom ? "暂无成就，在上方添加" : "暂无成就"}</div>`;
     return;
   }
 
   list.innerHTML = entries.map(([id, a]) => {
-    const st = a.submission || {};
+    // 获取当天的提交状态
+    const submission = a.submissions ? a.submissions[selectedDate] : null;
+    const st = submission || {};
     const status = st.status || "pending";
     const statusMap = {
       pending: `<span class="tag pending">待审核</span>`,
       approved: `<span class="tag approved">已通过</span>`,
       rejected: `<span class="tag rejected">未通过</span>`
     };
-    const statusHtml = a.submission ? (statusMap[status] || statusMap.pending) : "";
+    const statusHtml = submission ? (statusMap[status] || statusMap.pending) : "";
 
     let subAction = "";
     if (!isDom && !frozen) {
-      if (!a.submission) {
-        subAction = `<button class="btn sm" data-act="apply-ach" data-id="${id}">申请达成</button>`;
-      } else if (status === "rejected") {
-        subAction = `<button class="btn sm ghost" data-act="reapply-ach" data-id="${id}">重新申请</button>`;
-      }
+      if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-id="${id}">申请达成</button>`;
+      else if (status === "rejected") subAction = `<button class="btn sm ghost" data-act="reapply-ach" data-id="${id}">重新申请</button>`;
     }
-    if (!isDom && frozen && !a.submission) {
-      subAction = `<button class="btn sm" disabled>已冻结</button>`;
-    }
+    if (!isDom && frozen && !submission) subAction = `<button class="btn sm" disabled>已冻结</button>`;
 
     let domAction = "";
-    if (isDom && a.submission && status === "pending") {
-      domAction = `
-        <button class="btn sm green" data-act="approve-ach" data-id="${id}">通过</button>
-        <button class="btn sm red" data-act="reject-ach" data-id="${id}">不通过</button>
+    if (isDom) {
+      // 编辑删除按钮
+      domAction += `
+        <button class="btn sm ghost" data-act="edit-ach" data-id="${id}">编辑</button>
+        <button class="btn sm red" data-act="del-ach" data-id="${id}">删除</button>
       `;
-    }
-
-    let submissionHtml = "";
-    if (a.submission) {
-      submissionHtml = `<div style="font-size:12px;color:var(--muted)">申请时间：${escapeHtml(a.submission.time || "")}</div>`;
+      // 审核按钮
+      if (submission && status === "pending") {
+        domAction += `
+          <button class="btn sm green" data-act="approve-ach" data-id="${id}">通过</button>
+          <button class="btn sm red" data-act="reject-ach" data-id="${id}">不通过</button>
+        `;
+      }
     }
 
     return `
@@ -669,46 +702,26 @@ function renderAchievements() {
         </div>
         ${a.desc ? `<div class="item-desc">${escapeHtml(a.desc)}</div>` : ""}
         <div class="item-score"><span>奖励 <b style="color:var(--green)">+${a.plus || 0}</b></span></div>
-        ${submissionHtml}
         <div class="item-actions">${subAction}${domAction}</div>
       </div>
     `;
   }).join("");
 }
 
-/* ============================================================
-   渲染：评价
-   ============================================================ */
 let latestEvalText = "";
-
 function renderEvaluation(val) {
   latestEvalText = (val && val.text) || "";
   const view = $("#evalView");
-  if (latestEvalText) {
-    view.textContent = latestEvalText;
-    view.classList.remove("eval-empty");
-  } else {
-    view.textContent = "暂无评价";
-    view.classList.add("eval-empty");
-  }
-  if (isDom && $("#evalEditor").classList.contains("hidden")) {
-    $("#evalInput").value = latestEvalText;
-  }
+  if (latestEvalText) { view.textContent = latestEvalText; view.classList.remove("eval-empty"); }
+  else { view.textContent = "暂无评价"; view.classList.add("eval-empty"); }
+  if (isDom && $("#evalEditor").classList.contains("hidden")) $("#evalInput").value = latestEvalText;
 }
 
-/* ============================================================
-   渲染：日志
-   ============================================================ */
 function renderLogs(logsObj) {
   const list = $("#logList");
-  const entries = Object.entries(logsObj)
-    .sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
+  const entries = Object.entries(logsObj).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
   $("#logCount").textContent = entries.length;
-
-  if (!entries.length) {
-    list.innerHTML = `<div class="empty">暂无日志</div>`;
-    return;
-  }
+  if (!entries.length) { list.innerHTML = `<div class="empty">暂无日志</div>`; return; }
 
   list.innerHTML = entries.map(([, log]) => `
     <div class="log-item ${escapeHtml(log.role || "dom")}">
@@ -716,9 +729,7 @@ function renderLogs(logsObj) {
       <span class="log-text">
         <b style="color:${log.role === "dom" ? "var(--accent)" : "var(--accent2)"}">
           ${log.role === "dom" ? "DOM" : "SUB"}
-        </b>
-        · ${escapeHtml(log.action || "")}
-        ${log.detail ? ` — ${escapeHtml(log.detail)}` : ""}
+        </b> · ${escapeHtml(log.action || "")} ${log.detail ? ` — ${escapeHtml(log.detail)}` : ""}
       </span>
     </div>
   `).join("");
@@ -730,264 +741,8 @@ function renderAll() {
 }
 
 /* ============================================================
-   DOM 端功能
+   警告弹窗逻辑
    ============================================================ */
-function initDomHandlers() {
-  if (!isDom) return;
-
-  $("#dAddBtn").onclick = async () => {
-    const name = $("#dName").value.trim();
-    const desc = $("#dDesc").value.trim();
-    const plus = Number($("#dPlus").value) || 0;
-    const minus = Number($("#dMinus").value) || 0;
-
-    if (!name) return toast("请填写任务名称", "err");
-    if (plus < 0 || minus < 0) return toast("分数不能为负数", "err");
-
-    try {
-      const newRef = push(dailyRef());
-      await set(newRef, {
-        name, desc, plus, minus,
-        createdAt: Date.now(),
-        submission: null
-      });
-      await addLog("发布任务", name);
-      $("#dName").value = ""; $("#dDesc").value = "";
-      $("#dPlus").value = "10"; $("#dMinus").value = "5";
-      toast("任务已发布", "ok");
-    } catch (e) {
-      console.error(e);
-      toast("发布失败：" + (e.message || "权限或网络问题"), "err");
-    }
-  };
-
-  $("#aAddBtn").onclick = async () => {
-    const name = $("#aName").value.trim();
-    const desc = $("#aDesc").value.trim();
-    const plus = Number($("#aPlus").value) || 0;
-
-    if (!name) return toast("请填写成就名称", "err");
-    if (plus < 0) return toast("奖励分数不能为负数", "err");
-
-    try {
-      const newRef = push(achRef());
-      await set(newRef, {
-        name, desc, plus,
-        createdAt: Date.now(),
-        submission: null
-      });
-      await addLog("添加成就", name);
-      $("#aName").value = ""; $("#aDesc").value = "";
-      $("#aPlus").value = "50";
-      toast("成就已添加", "ok");
-    } catch (e) {
-      console.error(e);
-      toast("添加失败：" + (e.message || "权限或网络问题"), "err");
-    }
-  };
-
-  $("#evalEditBtn").onclick = () => {
-    $("#evalInput").value = latestEvalText;
-    $("#evalEditor").classList.remove("hidden");
-    $("#evalView").classList.add("hidden");
-    $("#evalEditWrap").classList.add("hidden");
-  };
-
-  $("#evalCancel").onclick = () => {
-    $("#evalEditor").classList.add("hidden");
-    $("#evalView").classList.remove("hidden");
-    $("#evalEditWrap").classList.remove("hidden");
-  };
-
-  $("#evalSave").onclick = async () => {
-    const text = $("#evalInput").value.trim();
-    if (!text) return toast("评价内容不能为空", "err");
-    try {
-      await set(evalRef(), { text, updatedAt: Date.now() });
-      await addLog("更新每日评价", text.slice(0, 40) + (text.length > 40 ? "…" : ""));
-      $("#evalEditor").classList.add("hidden");
-      $("#evalView").classList.remove("hidden");
-      $("#evalEditWrap").classList.remove("hidden");
-      toast("评价已保存", "ok");
-    } catch (e) {
-      console.error(e);
-      toast("保存失败：" + (e.message || "权限问题"), "err");
-    }
-  };
-
-  $("#warnBtn").onclick = async () => {
-    const text = prompt("输入警告内容（将同步弹窗并声音提示）：");
-    if (text == null) return;
-    const trimmed = text.trim();
-    if (!trimmed) return toast("警告内容不能为空", "err");
-    try {
-      await set(globalWarnRef(), {
-        text: trimmed,
-        ts: Date.now(),
-        id: Math.random().toString(36).slice(2)
-      });
-      await addLog("发送警告", trimmed.slice(0, 50));
-      toast("警告已发送", "ok");
-    } catch (e) {
-      console.error(e);
-      toast("发送失败：" + (e.message || "权限问题"), "err");
-    }
-  };
-
-  $("#freezeBtn").onclick = async () => {
-    try {
-      await set(globalFrozenRef(), !frozen);
-      await addLog(frozen ? "解除冻结" : "冻结面板", frozen ? "面板已恢复交互" : "sub 端交互已锁定");
-      toast(frozen ? "已解除冻结" : "已冻结", "ok");
-    } catch (e) {
-      console.error(e);
-      toast("操作失败：" + (e.message || "权限问题"), "err");
-    }
-  };
-}
-
-/* ============================================================
-   SUB 端功能
-   ============================================================ */
-async function subApply(type, id) {
-  if (frozen) return toast("面板已冻结，无法操作", "err");
-  const text = prompt("请输入完成说明（申请理由）：");
-  if (text == null) return;
-  const trimmed = text.trim();
-  if (!trimmed) return toast("请填写说明", "err");
-
-  try {
-    const path = type === "daily"
-      ? `${dateRoot()}/dailyTasks/${id}/submission`
-      : `${dateRoot()}/achievements/${id}/submission`;
-    const targetRef = ref(db, path);
-    await set(targetRef, {
-      text: trimmed,
-      status: "pending",
-      time: nowHHmm(),
-      ts: Date.now()
-    });
-    const name = type === "daily"
-      ? (currentDaily[id]?.name || "")
-      : (currentAch[id]?.name || "");
-    await addLog(type === "daily" ? "申请完成任务" : "申请达成成就", name);
-    toast("申请已提交，等待审核", "ok");
-  } catch (e) {
-    console.error(e);
-    toast("提交失败：" + (e.message || "权限或网络问题"), "err");
-  }
-}
-
-/* ============================================================
-   审核功能
-   ============================================================ */
-async function domReview(type, id, action, reason = "") {
-  const isDaily = type === "daily";
-  const base = isDaily
-    ? `${dateRoot()}/dailyTasks/${id}/submission`
-    : `${dateRoot()}/achievements/${id}/submission`;
-  const targetRef = ref(db, base);
-  const name = isDaily ? (currentDaily[id]?.name || "") : (currentAch[id]?.name || "");
-
-  try {
-    if (action === "approve") {
-      await update(targetRef, { status: "approved", reason: "" });
-      await addLog(isDaily ? "通过任务" : "通过成就", name);
-      toast("已通过", "ok");
-    } else if (action === "reject") {
-      if (!reason.trim()) return toast("驳回需要填写理由", "err");
-      await update(targetRef, { status: "rejected", reason: reason.trim() });
-      await addLog(isDaily ? "驳回任务" : "驳回成就", `${name}（理由：${reason.trim()}）`);
-      toast("已驳回", "ok");
-    } else if (action === "fail") {
-      await update(targetRef, { status: "failed", reason: "" });
-      await addLog("判定不合格", name);
-      toast("已判定不合格", "ok");
-    }
-  } catch (e) {
-    console.error(e);
-    toast("审核失败：" + (e.message || "权限或网络问题"), "err");
-  }
-}
-
-/* ============================================================
-   事件委托
-   ============================================================ */
-document.addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-act]");
-  if (!btn) return;
-  const act = btn.dataset.act;
-  const id = btn.dataset.id;
-
-  if (act === "apply-daily" || act === "reapply-daily") return subApply("daily", id);
-  if (act === "apply-ach" || act === "reapply-ach") return subApply("ach", id);
-
-  if (act === "approve-daily") return domReview("daily", id, "approve");
-  if (act === "fail-daily") return domReview("daily", id, "fail");
-  if (act === "approve-ach") return domReview("ach", id, "approve");
-  if (act === "reject-ach") return domReview("ach", id, "reject", "未通过");
-
-  if (act === "reject-daily") {
-    const bar = document.querySelector(`[data-reason-for="${id}"]`);
-    if (bar) bar.classList.toggle("hidden");
-    return;
-  }
-
-  if (act === "confirm-reject-daily") {
-    const input = document.querySelector(`[data-reason-input="${id}"]`);
-    const reason = input ? input.value.trim() : "";
-    if (!reason) return toast("请填写驳回理由", "err");
-    return domReview("daily", id, "reject", reason);
-  }
-
-  if (act === "cancel-reject-daily") {
-    const bar = document.querySelector(`[data-reason-for="${id}"]`);
-    if (bar) bar.classList.add("hidden");
-    return;
-  }
-});
-
-/* ============================================================
-   冻结状态监听
-   ============================================================ */
-function initFrozenListener() {
-  onValue(globalFrozenRef(), (snap) => {
-    frozen = !!snap.val();
-    applyFrozenUI();
-  });
-}
-
-function applyFrozenUI() {
-  const banner = $("#frozenBanner");
-  banner.classList.toggle("hidden", !frozen);
-
-  if (isDom) {
-    $("#freezeState").textContent = frozen ? "当前：已冻结" : "当前：未冻结";
-    $("#freezeBtn").textContent = frozen ? "☀ 解除冻结" : "❄ 冻结面板";
-  } else {
-    document.body.classList.toggle("is-frozen", frozen);
-  }
-  renderDaily();
-  renderAchievements();
-}
-
-/* ============================================================
-   警告监听
-   ============================================================ */
-function initWarningListener() {
-  let lastWarnId = null;
-
-  onValue(globalWarnRef(), (snap) => {
-    const val = snap.val();
-    if (!val || !val.text) return;
-    if (val.id === lastWarnId) return;
-    lastWarnId = val.id;
-
-    if (isDom) return; 
-    showWarningDialog(val.text);
-  });
-}
-
 function showWarningDialog(text) {
   const dialog = $("#warnDialog");
   const textEl = $("#warnText");
@@ -995,11 +750,11 @@ function showWarningDialog(text) {
   const ackBtn = $("#warnAck");
 
   textEl.textContent = text;
-  ackBtn.disabled = true;
-  ackBtn.textContent = "请等待倒计时结束";
+  // 按钮始终可点，且文字修改
+  ackBtn.disabled = false;
+  ackBtn.textContent = "我已收到主人的警告";
 
   playWarningChime();
-
   let remain = 59;
   timerEl.innerHTML = `${remain}<span>s</span>`;
 
@@ -1012,9 +767,6 @@ function showWarningDialog(text) {
     if (remain <= 0) {
       clearInterval(warnDialogTimer);
       warnDialogTimer = null;
-      ackBtn.disabled = false;
-      ackBtn.textContent = "我已知晓，确认关闭";
-      stopWarningChime();
     }
   }, 1000);
 
@@ -1025,20 +777,9 @@ function showWarningDialog(text) {
   };
 }
 
-/* ============================================================
-   警告音效
-   ============================================================ */
 let chimeOscillators = [];
 let chimeInterval = null;
-
-function getAudioCtx() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === "suspended") audioCtx.resume();
-  return audioCtx;
-}
-
+function getAudioCtx() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); return audioCtx; }
 function playWarningChime() {
   try {
     stopWarningChime();
@@ -1046,30 +787,275 @@ function playWarningChime() {
     const beepOnce = () => {
       const t = ctx.currentTime + 0.05;
       [880, 660].forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "square";
-        osc.frequency.setValueAtTime(freq, t + i * 0.15);
+        const osc = ctx.createOscillator(); const gain = ctx.createGain();
+        osc.type = "square"; osc.frequency.setValueAtTime(freq, t + i * 0.15);
         gain.gain.setValueAtTime(0.0001, t + i * 0.15);
         gain.gain.exponentialRampToValueAtTime(0.18, t + i * 0.15 + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.15 + 0.13);
         osc.connect(gain).connect(ctx.destination);
-        osc.start(t + i * 0.15);
-        osc.stop(t + i * 0.15 + 0.16);
+        osc.start(t + i * 0.15); osc.stop(t + i * 0.15 + 0.16);
         chimeOscillators.push(osc);
       });
     };
-    beepOnce();
-    chimeInterval = setInterval(beepOnce, 1200);
-  } catch (e) {
-    console.warn("音频播放受限", e);
-  }
+    beepOnce(); chimeInterval = setInterval(beepOnce, 1200);
+  } catch (e) {}
 }
-
 function stopWarningChime() {
   if (chimeInterval) { clearInterval(chimeInterval); chimeInterval = null; }
   chimeOscillators.forEach((osc) => { try { osc.stop(); } catch (e) {} });
   chimeOscillators = [];
+}
+
+/* ============================================================
+   DOM 端功能：增删改查、审核、发送警告等
+   ============================================================ */
+function resetDailyForm() {
+  $("#dEditId").value = "";
+  $("#dName").value = ""; $("#dDesc").value = "";
+  $("#dPlus").value = "10"; $("#dMinus").value = "5";
+  $("#dAddBtn").textContent = "发布任务";
+  $("#dCancelBtn").classList.add("hidden");
+}
+
+function resetAchForm() {
+  $("#aEditId").value = "";
+  $("#aName").value = ""; $("#aDesc").value = "";
+  $("#aPlus").value = "50";
+  $("#aAddBtn").textContent = "添加成就";
+  $("#aCancelBtn").classList.add("hidden");
+}
+
+function initDomHandlers() {
+  if (!isDom) return;
+
+  $("#dCancelBtn").onclick = resetDailyForm;
+  $("#aCancelBtn").onclick = resetAchForm;
+
+  // 任务：发布或保存
+  $("#dAddBtn").onclick = async () => {
+    const editId = $("#dEditId").value;
+    const name = $("#dName").value.trim();
+    const desc = $("#dDesc").value.trim();
+    const plus = Number($("#dPlus").value) || 0;
+    const minus = Number($("#dMinus").value) || 0;
+
+    if (!name) return toast("请填写任务名称", "err");
+    if (plus < 0 || minus < 0) return toast("分数不能为负数", "err");
+
+    try {
+      if (editId) {
+        await update(ref(db, `${dateRoot()}/dailyTasks/${editId}`), { name, desc, plus, minus });
+        await addLog("编辑任务", name);
+        toast("任务已修改", "ok");
+      } else {
+        const newRef = push(dailyRef());
+        await set(newRef, { name, desc, plus, minus, createdAt: Date.now(), submission: null });
+        await addLog("发布任务", name);
+        toast("任务已发布", "ok");
+      }
+      resetDailyForm();
+    } catch (e) {
+      toast("操作失败：" + e.message, "err");
+    }
+  };
+
+  // 成就：发布或保存
+  $("#aAddBtn").onclick = async () => {
+    const editId = $("#aEditId").value;
+    const name = $("#aName").value.trim();
+    const desc = $("#aDesc").value.trim();
+    const plus = Number($("#aPlus").value) || 0;
+
+    if (!name) return toast("请填写成就名称", "err");
+    if (plus < 0) return toast("奖励分数不能为负数", "err");
+
+    try {
+      if (editId) {
+        await update(ref(db, `global/achievements/${editId}`), { name, desc, plus });
+        await addLog("编辑成就", name);
+        toast("成就已修改", "ok");
+      } else {
+        const newRef = push(globalAchRef());
+        await set(newRef, { name, desc, plus, createdAt: Date.now() });
+        await addLog("添加成就", name);
+        toast("成就已添加", "ok");
+      }
+      resetAchForm();
+    } catch (e) {
+      toast("操作失败：" + e.message, "err");
+    }
+  };
+
+  // 评价
+  $("#evalEditBtn").onclick = () => {
+    $("#evalInput").value = latestEvalText;
+    $("#evalEditor").classList.remove("hidden");
+    $("#evalView").classList.add("hidden");
+    $("#evalEditWrap").classList.add("hidden");
+  };
+  $("#evalCancel").onclick = () => {
+    $("#evalEditor").classList.add("hidden");
+    $("#evalView").classList.remove("hidden");
+    $("#evalEditWrap").classList.remove("hidden");
+  };
+  $("#evalSave").onclick = async () => {
+    const text = $("#evalInput").value.trim();
+    if (!text) return toast("评价内容不能为空", "err");
+    try {
+      await set(evalRef(), { text, updatedAt: Date.now() });
+      await addLog("更新评价", text.slice(0, 40));
+      $("#evalEditor").classList.add("hidden");
+      $("#evalView").classList.remove("hidden");
+      $("#evalEditWrap").classList.remove("hidden");
+      toast("评价已保存", "ok");
+    } catch (e) { toast("保存失败", "err"); }
+  };
+
+  // 警告与冻结
+  $("#warnBtn").onclick = async () => {
+    const text = prompt("输入警告内容（将同步弹窗并声音提示）：");
+    if (!text || !text.trim()) return toast("警告内容不能为空", "err");
+    try {
+      await set(globalWarnRef(), { text: text.trim(), ts: Date.now(), id: Math.random().toString(36).slice(2) });
+      await addLog("发送警告", text.trim().slice(0, 50));
+      toast("警告已发送", "ok");
+    } catch (e) { toast("发送失败", "err"); }
+  };
+
+  $("#freezeBtn").onclick = async () => {
+    try {
+      await set(globalFrozenRef(), !frozen);
+      await addLog(frozen ? "解除冻结" : "冻结面板", "");
+      toast(frozen ? "已解除冻结" : "已冻结", "ok");
+    } catch (e) { toast("操作失败", "err"); }
+  };
+}
+
+/* ============================================================
+   SUB 端申请
+   ============================================================ */
+async function subApply(type, id) {
+  if (frozen) return toast("面板已冻结", "err");
+  const text = prompt("请输入完成说明（申请理由）：");
+  if (text == null) return;
+  if (!text.trim()) return toast("请填写说明", "err");
+
+  try {
+    if (type === "daily") {
+      await set(ref(db, `${dateRoot()}/dailyTasks/${id}/submission`), { text: text.trim(), status: "pending", time: nowHHmm(), ts: Date.now() });
+      await addLog("申请完成任务", currentDaily[id]?.name || "");
+    } else {
+      // 记录在当天的 submissions 下
+      await set(ref(db, `global/achievements/${id}/submissions/${selectedDate}`), { text: text.trim(), status: "pending", time: nowHHmm(), ts: Date.now() });
+      await addLog("申请达成成就", currentAch[id]?.name || "");
+    }
+    toast("申请已提交", "ok");
+  } catch (e) { toast("提交失败", "err"); }
+}
+
+/* ============================================================
+   审核
+   ============================================================ */
+async function domReview(type, id, action, reason = "") {
+  const isDaily = type === "daily";
+  const targetRef = isDaily
+    ? ref(db, `${dateRoot()}/dailyTasks/${id}/submission`)
+    : ref(db, `global/achievements/${id}/submissions/${selectedDate}`);
+  const name = isDaily ? (currentDaily[id]?.name || "") : (currentAch[id]?.name || "");
+
+  try {
+    if (action === "approve") {
+      await update(targetRef, { status: "approved", reason: "" });
+      await addLog("通过" + (isDaily ? "任务" : "成就"), name);
+    } else if (action === "reject") {
+      if (!reason.trim()) return toast("驳回需要填写理由", "err");
+      await update(targetRef, { status: "rejected", reason: reason.trim() });
+      await addLog("驳回" + (isDaily ? "任务" : "成就"), `${name}（理由：${reason.trim()}）`);
+    } else if (action === "fail") {
+      await update(targetRef, { status: "failed", reason: "" });
+      await addLog("判定不合格", name);
+    }
+    toast("操作成功", "ok");
+  } catch (e) { toast("审核失败", "err"); }
+}
+
+/* ============================================================
+   事件委托：处理动态按钮
+   ============================================================ */
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const act = btn.dataset.act;
+  const id = btn.dataset.id;
+
+  // SUB 端
+  if (act === "apply-daily" || act === "reapply-daily") return subApply("daily", id);
+  if (act === "apply-ach" || act === "reapply-ach") return subApply("ach", id);
+
+  // DOM 审核
+  if (act === "approve-daily") return domReview("daily", id, "approve");
+  if (act === "fail-daily") return domReview("daily", id, "fail");
+  if (act === "approve-ach") return domReview("ach", id, "approve");
+  if (act === "reject-ach") return domReview("ach", id, "reject", "未通过");
+
+  if (act === "reject-daily") {
+    document.querySelector(`[data-reason-for="${id}"]`).classList.toggle("hidden");
+    return;
+  }
+  if (act === "confirm-reject-daily") {
+    const reason = document.querySelector(`[data-reason-input="${id}"]`).value.trim();
+    if (!reason) return toast("请填写驳回理由", "err");
+    return domReview("daily", id, "reject", reason);
+  }
+  if (act === "cancel-reject-daily") {
+    document.querySelector(`[data-reason-for="${id}"]`).classList.add("hidden");
+    return;
+  }
+
+  // DOM 编辑与删除
+  if (act === "edit-daily") {
+    const t = currentDaily[id];
+    $("#dEditId").value = id;
+    $("#dName").value = t.name; $("#dDesc").value = t.desc || "";
+    $("#dPlus").value = t.plus; $("#dMinus").value = t.minus;
+    $("#dAddBtn").textContent = "保存修改";
+    $("#dCancelBtn").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (act === "del-daily") {
+    if (!confirm("确定要删除此任务吗？相关申请记录也会被清空。")) return;
+    await remove(ref(db, `${dateRoot()}/dailyTasks/${id}`));
+    await addLog("删除任务", currentDaily[id]?.name || "");
+    toast("已删除", "ok");
+  }
+
+  if (act === "edit-ach") {
+    const a = currentAch[id];
+    $("#aEditId").value = id;
+    $("#aName").value = a.name; $("#aDesc").value = a.desc || "";
+    $("#aPlus").value = a.plus;
+    $("#aAddBtn").textContent = "保存修改";
+    $("#aCancelBtn").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  if (act === "del-ach") {
+    if (!confirm("确定要永久删除此成就吗？所有历史日期的达成记录都将丢失。")) return;
+    await remove(ref(db, `global/achievements/${id}`));
+    await addLog("删除成就", currentAch[id]?.name || "");
+    toast("已删除", "ok");
+  }
+});
+
+function applyFrozenUI() {
+  $("#frozenBanner").classList.toggle("hidden", !frozen);
+  if (isDom) {
+    $("#freezeState").textContent = frozen ? "当前：已冻结" : "当前：未冻结";
+    $("#freezeBtn").textContent = frozen ? "☀ 解除冻结" : "❄ 冻结面板";
+  } else {
+    document.body.classList.toggle("is-frozen", frozen);
+  }
+  renderDaily();
+  renderAchievements();
 }
 
 /* ============================================================
@@ -1080,9 +1066,8 @@ function boot() {
   initRoleUI();
   initCalendar();
   initDomHandlers();
-  initFrozenListener();
-  initWarningListener();
-  setSelectedDate(todayKey());
+  initGlobalListeners(); // 启动全局监听（分数、冻结、警告、全局成就）
+  setSelectedDate(todayKey()); // 启动日期监听
 }
 
 boot();
