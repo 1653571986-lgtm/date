@@ -78,9 +78,11 @@
   .score-board{
     display:flex;align-items:center;gap:8px;background:var(--panel2);
     padding:5px 14px;border-radius:10px;border:1px solid var(--border);
-    font-size:14px;font-weight:700;
+    font-size:14px;font-weight:700; flex-wrap: wrap;
   }
   .score-board span{color:var(--accent);font-size:18px}
+  .penalty-board span{color:var(--red);font-size:18px; cursor: default;}
+  .penalty-board.dom-editable span{cursor: pointer; text-decoration: underline dashed;}
 
   /* 日历 */
   .calendar-wrap{display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap}
@@ -323,6 +325,17 @@
   summary:hover { color: var(--text); }
   .completed-list { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
 
+  /* 心情按钮样式 */
+  .mood-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 6px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid transparent; transition: .15s;
+    min-width: 50px;
+  }
+  .mood-btn:hover { filter: brightness(1.2); }
+  .mood-btn.active { border-color: var(--accent); background: rgba(108,140,255,.15); transform: scale(1.05); }
+  .mood-emoji { font-size: 20px; line-height: 1.2; margin-bottom: 2px; }
+  .mood-text { font-size: 10px; color: var(--muted); }
+
   /* Toast */
   .toast-container{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
   .toast{
@@ -350,10 +363,7 @@
   /* 专注模式 */
   .focus-timer-display{font-size:48px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
 
-  /* 心情与地图 */
-  .mood-btn{background:var(--panel2);font-size:22px;padding:6px 10px;border-radius:8px;border:1px solid transparent;transition:.15s;}
-  .mood-btn:hover{filter:brightness(1.2);}
-  .mood-btn.active{border-color:var(--accent);background:rgba(108,140,255,.15);transform:scale(1.1);}
+  /* 地图 */
   .map-wrapper{width:100%;height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--border);position:relative;}
   .map-wrapper iframe{width:100%;height:100%;border:none;}
 </style>
@@ -389,6 +399,10 @@
     <div class="score-board">
       🏆 总积分: <span id="totalScore">0</span>
     </div>
+    
+    <div class="score-board penalty-board" id="penaltyBoard">
+      ⚠️ 累计惩罚: <span id="totalPenalties">0</span> 次
+    </div>
 
     <div class="calendar-wrap">
       <button class="cal-btn" id="calPrev" title="前一天">‹</button>
@@ -411,17 +425,17 @@
       <!-- 心情打卡 -->
       <div class="card" id="cardMood" style="grid-column:1/-1; flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
         <div style="font-weight:700;">今日心情打卡</div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" id="moodButtons">
-          <button class="mood-btn" data-mood="😊" title="开心">😊</button>
-          <button class="mood-btn" data-mood="😢" title="难过">😢</button>
-          <button class="mood-btn" data-mood="😡" title="生气">😡</button>
-          <button class="mood-btn" data-mood="😪" title="疲惫">😪</button>
-          <button class="mood-btn" data-mood="🥰" title="爱你">🥰</button>
-          <button class="mood-btn" data-mood="😎" title="得意">😎</button>
-          <button class="mood-btn" data-mood="😭" title="大哭">😭</button>
-          <button class="mood-btn" data-mood="🤔" title="思考">🤔</button>
-          <button class="mood-btn" data-mood="🤒" title="生病">🤒</button>
-          <button class="mood-btn" data-mood="😱" title="震惊">😱</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" id="moodButtons">
+          <button class="mood-btn" data-mood="😊"><span class="mood-emoji">😊</span><span class="mood-text">开心</span></button>
+          <button class="mood-btn" data-mood="😢"><span class="mood-emoji">😢</span><span class="mood-text">难过</span></button>
+          <button class="mood-btn" data-mood="😡"><span class="mood-emoji">😡</span><span class="mood-text">生气</span></button>
+          <button class="mood-btn" data-mood="😪"><span class="mood-emoji">😪</span><span class="mood-text">疲惫</span></button>
+          <button class="mood-btn" data-mood="🥰"><span class="mood-emoji">🥰</span><span class="mood-text">爱你</span></button>
+          <button class="mood-btn" data-mood="😎"><span class="mood-emoji">😎</span><span class="mood-text">得意</span></button>
+          <button class="mood-btn" data-mood="😭"><span class="mood-emoji">😭</span><span class="mood-text">大哭</span></button>
+          <button class="mood-btn" data-mood="🤔"><span class="mood-emoji">🤔</span><span class="mood-text">思考</span></button>
+          <button class="mood-btn" data-mood="🤒"><span class="mood-emoji">🤒</span><span class="mood-text">生病</span></button>
+          <button class="mood-btn" data-mood="😱"><span class="mood-emoji">😱</span><span class="mood-text">震惊</span></button>
         </div>
         <div id="moodStatus" style="font-size:12px; color:var(--muted); font-weight:normal;"></div>
       </div>
@@ -486,9 +500,7 @@
           </div>
         </div>
 
-        <div id="achList" style="display:flex;flex-direction:column;gap:9px">
-          <!-- 此处由JS动态渲染两部分：未完成的直接列出，已完成的折叠 -->
-        </div>
+        <div id="achList" style="display:flex;flex-direction:column;gap:9px"></div>
       </div>
 
       <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
@@ -778,13 +790,13 @@ let isAppBooted = false;
 
 let vibrateInterval = null;
 let subHeartbeatInterval = null;
-const processedExpiredTasks = new Set();
 
 let currentApplyType = "";
 let currentApplyId = "";
 let currentBase64Image = "";
 
 let currentScore = 0;
+let currentPenalties = 0;
 let storeItems = {};
 let storeOrders = {};
 
@@ -882,6 +894,9 @@ function initRoleUI() {
     $("#cardFocus").classList.add("hidden");
     $("#cardSubStore").classList.add("hidden");
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
+    
+    // 惩罚次数编辑权限
+    $("#penaltyBoard").classList.add("dom-editable");
   } else {
     $("#dailyForm").classList.add("hidden");
     $("#achForm").classList.add("hidden");
@@ -893,6 +908,8 @@ function initRoleUI() {
     $("#confessionInputWrap").classList.remove("hidden");
     $("#cardFocus").classList.remove("hidden");
     $("#cardSubStore").classList.remove("hidden");
+    
+    $("#penaltyBoard").classList.remove("dom-editable");
   }
 }
 
@@ -929,6 +946,7 @@ const evalRef = () => ref(db, `${dateRoot()}/evaluation`);
 const logsRef = () => ref(db, `${dateRoot()}/logs`);
 const moodRef = () => ref(db, `${dateRoot()}/mood`);
 const globalScoreRef = () => ref(db, "global/total_score");
+const globalPenaltyRef = () => ref(db, "global/total_penalties");
 const globalAchRef = () => ref(db, `global/achievements`);
 const globalFrozenRef = () => ref(db, "global/frozen");
 const globalWarnRef = () => ref(db, "global/warning");
@@ -962,17 +980,19 @@ function startGlobalTimer() {
     });
 
     Object.entries(currentDaily).forEach(([id, t]) => {
-      if (t.type === 'limited' && !t.submission && now > t.deadline) {
-        if (!processedExpiredTasks.has(id)) {
-          processedExpiredTasks.add(id);
+      if (t.type === 'limited' && now > t.deadline) {
+        const st = t.submission ? t.submission.status : null;
+        // 只要没通过且没判负，一律超时判负
+        if (st !== 'approved' && st !== 'failed') {
           set(ref(db, `${dateRoot()}/dailyTasks/${id}/submission`), {
-            text: '倒计时结束，未提交申请',
+            text: '倒计时结束，自动判负',
             status: 'failed',
             time: nowHHmm(),
             ts: Date.now()
           }).then(async () => {
-            await addLog("系统自动判负", `任务超时: ${t.name}`);
+            await addLog("系统自动判负", `限时任务超时: ${t.name}`);
             await updateScore(-Number(t.minus || 0));
+            await addPenalty();
           });
         }
       }
@@ -987,6 +1007,15 @@ async function updateScore(delta) {
     const current = snap.val() || 0;
     await set(globalScoreRef(), current + delta);
   } catch (e) { console.error("更新分数失败", e); }
+}
+
+async function addPenalty() {
+  if (!db) return;
+  try {
+    const snap = await get(globalPenaltyRef());
+    const current = snap.val() || 0;
+    await set(globalPenaltyRef(), current + 1);
+  } catch (e) { console.error("更新惩罚次数失败", e); }
 }
 
 function bindDateData() {
@@ -1017,6 +1046,11 @@ function initGlobalListeners() {
     currentScore = snap.val() || 0;
     $("#totalScore").textContent = currentScore;
     if (!isDom) renderSubStore();
+  });
+
+  onValue(globalPenaltyRef(), (snap) => {
+    currentPenalties = snap.val() || 0;
+    $("#totalPenalties").textContent = currentPenalties;
   });
 
   onValue(globalAchRef(), (snap) => {
@@ -1137,7 +1171,8 @@ function renderDaily() {
     const statusHtml = t.submission ? (statusMap[status] || statusMap.pending) : "";
 
     let countdownHtml = "";
-    if (t.type === 'limited' && !t.submission) {
+    // 只要不是通过或不合格，就显示倒计时（包括被驳回的情况）
+    if (t.type === 'limited' && (!t.submission || (status !== 'approved' && status !== 'failed'))) {
       countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-deadline="${t.deadline}">计算中...</span></div>`;
     }
 
@@ -1382,7 +1417,6 @@ function renderDomStoreOrders() {
     .filter(([, o]) => o.status !== 'pending')
     .sort((a, b) => b[1].ts - a[1].ts);
 
-  // 渲染待审核
   if (!pendingOrders.length) {
     pendingList.innerHTML = `<div class="empty" style="padding:10px;">暂无待审核订单</div>`;
   } else {
@@ -1401,7 +1435,6 @@ function renderDomStoreOrders() {
     `).join("");
   }
 
-  // 渲染历史记录
   if (!historyOrders.length) {
     historyList.innerHTML = `<div class="empty" style="padding:10px;">暂无记录</div>`;
   } else {
@@ -1564,6 +1597,18 @@ function resetAchForm() {
 function initDomHandlers() {
   if (!isDom) return;
 
+  // DOM 端修改惩罚次数
+  $("#penaltyBoard").onclick = async () => {
+    const val = prompt("请输入累计惩罚次数：", currentPenalties);
+    if (val === null || val.trim() === "") return;
+    const num = parseInt(val);
+    if (isNaN(num) || num < 0) return toast("请输入有效的非负整数", "err");
+    try {
+      await set(globalPenaltyRef(), num);
+      toast("惩罚次数已修改", "ok");
+    } catch(e) { toast("修改失败", "err"); }
+  };
+
   $("#dType").onchange = (e) => {
     if (e.target.value === 'limited') {
       $("#dLimitWrap").classList.remove("hidden");
@@ -1593,7 +1638,7 @@ function initDomHandlers() {
       const ms = (h * 3600000) + (m * 60000);
       if (ms <= 0) return toast("限时时间必须大于0", "err");
       if (editId) {
-        if (currentDaily[editId]?.submission) {
+        if (currentDaily[editId]?.submission && currentDaily[editId].submission.status === 'approved') {
           deadline = currentDaily[editId].deadline; 
         } else {
           deadline = Date.now() + ms;
@@ -1816,6 +1861,14 @@ function initDomHandlers() {
    ============================================================ */
 function openSubApplyDialog(type, id) {
   if (frozen) return toast("面板已冻结", "err");
+  
+  if (type === 'daily') {
+    const t = currentDaily[id];
+    if (t.type === 'limited' && Date.now() > t.deadline) {
+      return toast("任务已超时，无法申请", "err");
+    }
+  }
+
   currentApplyType = type;
   currentApplyId = id;
   currentBase64Image = "";
@@ -1976,6 +2029,7 @@ async function domReview(type, id, action, reason = "") {
       if (isDaily) {
         await updateScore(-Number(currentDaily[id]?.minus || 0));
       }
+      await addPenalty();
     }
     toast("操作成功", "ok");
   } catch (e) { toast("审核失败", "err"); }
@@ -2226,6 +2280,7 @@ async function handleTimeoutPenalty(warnId, penalty) {
   try {
     await updateScore(-Number(penalty));
     await addLog("系统自动扣分", `警告超时未完成，扣除 ${penalty} 分`);
+    await addPenalty();
     
     penalized.push(warnId);
     localStorage.setItem('penalized_warnings', JSON.stringify(penalized));
