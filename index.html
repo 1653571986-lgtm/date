@@ -304,6 +304,25 @@
     padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 4px;
   }
 
+  /* 折叠面板样式 */
+  details {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-top: 10px;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--muted);
+    outline: none;
+    user-select: none;
+  }
+  summary:hover { color: var(--text); }
+  .completed-list { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+
   /* Toast */
   .toast-container{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
   .toast{
@@ -332,8 +351,9 @@
   .focus-timer-display{font-size:48px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
 
   /* 心情与地图 */
-  .mood-btn{background:var(--panel2);font-size:24px;padding:6px 12px;border-radius:8px;border:1px solid transparent;}
-  .mood-btn.active{border-color:var(--accent);background:rgba(108,140,255,.15);}
+  .mood-btn{background:var(--panel2);font-size:22px;padding:6px 10px;border-radius:8px;border:1px solid transparent;transition:.15s;}
+  .mood-btn:hover{filter:brightness(1.2);}
+  .mood-btn.active{border-color:var(--accent);background:rgba(108,140,255,.15);transform:scale(1.1);}
   .map-wrapper{width:100%;height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--border);position:relative;}
   .map-wrapper iframe{width:100%;height:100%;border:none;}
 </style>
@@ -389,14 +409,19 @@
     <div class="grid-main" id="mainGrid">
 
       <!-- 心情打卡 -->
-      <div class="card" id="cardMood" style="grid-column:1/-1; flex-direction:row; align-items:center; justify-content:space-between;">
+      <div class="card" id="cardMood" style="grid-column:1/-1; flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
         <div style="font-weight:700;">今日心情打卡</div>
-        <div style="display:flex; gap:10px;" id="moodButtons">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" id="moodButtons">
           <button class="mood-btn" data-mood="😊" title="开心">😊</button>
           <button class="mood-btn" data-mood="😢" title="难过">😢</button>
           <button class="mood-btn" data-mood="😡" title="生气">😡</button>
           <button class="mood-btn" data-mood="😪" title="疲惫">😪</button>
           <button class="mood-btn" data-mood="🥰" title="爱你">🥰</button>
+          <button class="mood-btn" data-mood="😎" title="得意">😎</button>
+          <button class="mood-btn" data-mood="😭" title="大哭">😭</button>
+          <button class="mood-btn" data-mood="🤔" title="思考">🤔</button>
+          <button class="mood-btn" data-mood="🤒" title="生病">🤒</button>
+          <button class="mood-btn" data-mood="😱" title="震惊">😱</button>
         </div>
         <div id="moodStatus" style="font-size:12px; color:var(--muted); font-weight:normal;"></div>
       </div>
@@ -461,7 +486,9 @@
           </div>
         </div>
 
-        <div id="achList" style="display:flex;flex-direction:column;gap:9px"></div>
+        <div id="achList" style="display:flex;flex-direction:column;gap:9px">
+          <!-- 此处由JS动态渲染两部分：未完成的直接列出，已完成的折叠 -->
+        </div>
       </div>
 
       <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
@@ -673,11 +700,19 @@
       </div>
     </div>
 
-    <!-- 订单审核 -->
+    <!-- 待审核订单 -->
     <div style="margin-top:10px;">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--yellow);">待审核订单</div>
       <div id="domStoreOrderList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
         <div class="empty" style="padding:10px;">暂无待审核订单</div>
+      </div>
+    </div>
+
+    <!-- 历史订单 -->
+    <div style="margin-top:10px;">
+      <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--muted);">历史兑换记录</div>
+      <div id="domStoreHistoryList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
+        <div class="empty" style="padding:10px;">暂无记录</div>
       </div>
     </div>
 
@@ -845,7 +880,7 @@ function initRoleUI() {
     $("#subStatusIndicator").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
     $("#cardFocus").classList.add("hidden");
-    $("#cardSubStore").classList.add("hidden"); // DOM端不显示商城购物界面
+    $("#cardSubStore").classList.add("hidden");
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
   } else {
     $("#dailyForm").classList.add("hidden");
@@ -857,7 +892,7 @@ function initRoleUI() {
     $("#cardLocation").classList.add("hidden");
     $("#confessionInputWrap").classList.remove("hidden");
     $("#cardFocus").classList.remove("hidden");
-    $("#cardSubStore").classList.remove("hidden"); // SUB端显示商城
+    $("#cardSubStore").classList.remove("hidden");
   }
 }
 
@@ -981,7 +1016,7 @@ function initGlobalListeners() {
   onValue(globalScoreRef(), (snap) => {
     currentScore = snap.val() || 0;
     $("#totalScore").textContent = currentScore;
-    if (!isDom) renderSubStore(); // 分数变动刷新商城按钮状态
+    if (!isDom) renderSubStore();
   });
 
   onValue(globalAchRef(), (snap) => {
@@ -1013,14 +1048,12 @@ function initGlobalListeners() {
     renderConfessions(snap.val() || {});
   });
 
-  // 监听商城商品
   onValue(storeItemsRef(), (snap) => {
     storeItems = snap.val() || {};
     if (isDom) renderDomStoreItems();
     else renderSubStore();
   });
 
-  // 监听商城订单
   onValue(storeOrdersRef(), (snap) => {
     storeOrders = snap.val() || {};
     if (isDom) renderDomStoreOrders();
@@ -1183,7 +1216,19 @@ function renderAchievements() {
     return;
   }
 
-  list.innerHTML = entries.map(([id, a]) => {
+  const activeAchs = [];
+  const completedAchs = [];
+
+  entries.forEach(([id, a]) => {
+    const submission = a.submissions ? a.submissions[selectedDate] : null;
+    if (submission && submission.status === "approved") {
+      completedAchs.push([id, a]);
+    } else {
+      activeAchs.push([id, a]);
+    }
+  });
+
+  const renderAchItem = (id, a) => {
     const submission = a.submissions ? a.submissions[selectedDate] : null;
     const st = submission || {};
     const status = st.status || "pending";
@@ -1226,7 +1271,7 @@ function renderAchievements() {
     }
 
     return `
-      <div class="item">
+      <div class="item" style="margin-bottom:9px;">
         <div class="item-head">
           <div class="item-name">${escapeHtml(a.name)}</div>
           ${statusHtml}
@@ -1237,7 +1282,27 @@ function renderAchievements() {
         <div class="item-actions">${subAction}${domAction}</div>
       </div>
     `;
-  }).join("");
+  };
+
+  let html = "";
+  if (activeAchs.length > 0) {
+    html += activeAchs.map(([id, a]) => renderAchItem(id, a)).join("");
+  } else {
+    html += `<div class="empty">没有进行中的成就</div>`;
+  }
+
+  if (completedAchs.length > 0) {
+    html += `
+      <details>
+        <summary>✅ 今日已完成成就 (${completedAchs.length})</summary>
+        <div class="completed-list">
+          ${completedAchs.map(([id, a]) => renderAchItem(id, a)).join("")}
+        </div>
+      </details>
+    `;
+  }
+
+  list.innerHTML = html;
 }
 
 let latestEvalText = "";
@@ -1306,28 +1371,55 @@ function renderDomStoreItems() {
 }
 
 function renderDomStoreOrders() {
-  const list = $("#domStoreOrderList");
+  const pendingList = $("#domStoreOrderList");
+  const historyList = $("#domStoreHistoryList");
+
   const pendingOrders = Object.entries(storeOrders)
     .filter(([, o]) => o.status === 'pending')
     .sort((a, b) => b[1].ts - a[1].ts);
 
+  const historyOrders = Object.entries(storeOrders)
+    .filter(([, o]) => o.status !== 'pending')
+    .sort((a, b) => b[1].ts - a[1].ts);
+
+  // 渲染待审核
   if (!pendingOrders.length) {
-    list.innerHTML = `<div class="empty" style="padding:10px;">暂无待审核订单</div>`;
-    return;
+    pendingList.innerHTML = `<div class="empty" style="padding:10px;">暂无待审核订单</div>`;
+  } else {
+    pendingList.innerHTML = pendingOrders.map(([id, o]) => `
+      <div style="background:var(--panel); padding:10px; border-radius:8px; border-left:3px solid var(--yellow);">
+        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+          <div style="font-weight:700; font-size:13px;">${escapeHtml(o.itemName)} <span style="color:var(--yellow);">-${o.cost}分</span></div>
+          <div style="font-size:11px; color:var(--muted);">${o.time}</div>
+        </div>
+        ${o.text ? `<div style="font-size:12px; color:var(--muted); margin-bottom:8px;">留言：${escapeHtml(o.text)}</div>` : ""}
+        <div style="display:flex; gap:8px;">
+          <button class="btn sm green" data-act="approve-order" data-id="${id}">同意发货</button>
+          <button class="btn sm red" data-act="reject-order" data-id="${id}">拒绝</button>
+        </div>
+      </div>
+    `).join("");
   }
-  list.innerHTML = pendingOrders.map(([id, o]) => `
-    <div style="background:var(--panel); padding:10px; border-radius:8px; border-left:3px solid var(--yellow);">
-      <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-        <div style="font-weight:700; font-size:13px;">${escapeHtml(o.itemName)} <span style="color:var(--yellow);">-${o.cost}分</span></div>
-        <div style="font-size:11px; color:var(--muted);">${o.time}</div>
-      </div>
-      ${o.text ? `<div style="font-size:12px; color:var(--muted); margin-bottom:8px;">留言：${escapeHtml(o.text)}</div>` : ""}
-      <div style="display:flex; gap:8px;">
-        <button class="btn sm green" data-act="approve-order" data-id="${id}">同意发货</button>
-        <button class="btn sm red" data-act="reject-order" data-id="${id}">拒绝</button>
-      </div>
-    </div>
-  `).join("");
+
+  // 渲染历史记录
+  if (!historyOrders.length) {
+    historyList.innerHTML = `<div class="empty" style="padding:10px;">暂无记录</div>`;
+  } else {
+    historyList.innerHTML = historyOrders.map(([id, o]) => {
+      let statusHtml = o.status === 'approved' ? `<span class="tag approved">已发货</span>` : `<span class="tag rejected">已拒绝</span>`;
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:10px; border-radius:8px;">
+          <div>
+            <div style="font-weight:700; font-size:13px; display:flex; align-items:center; gap:6px;">
+              ${escapeHtml(o.itemName)} <span style="color:var(--muted);font-size:11px;">(-${o.cost}分)</span> ${statusHtml}
+            </div>
+            <div style="font-size:11px; color:var(--muted); margin-top:4px;">${o.time}</div>
+          </div>
+          <button class="btn sm ghost" data-act="del-order" data-id="${id}" style="padding:4px 8px; font-size:11px;">删除记录</button>
+        </div>
+      `;
+    }).join("");
+  }
 }
 
 function renderSubStore() {
@@ -1358,7 +1450,7 @@ function renderSubStore() {
 function renderSubStoreOrders() {
   const list = $("#subStoreOrders");
   const myOrders = Object.entries(storeOrders)
-    .filter(([, o]) => o.role === 'sub') // 所有订单都是sub买的
+    .filter(([, o]) => o.role === 'sub')
     .sort((a, b) => b[1].ts - a[1].ts);
 
   if (!myOrders.length) {
@@ -1903,7 +1995,7 @@ document.addEventListener("click", async (e) => {
     if (!item) return toast("商品不存在", "err");
     if (currentScore < item.cost) return toast("积分不足", "err");
     const text = prompt(`确认兑换【${item.name}】吗？\n将消耗 ${item.cost} 积分。\n\n附言（选填）：`);
-    if (text === null) return; // 取消
+    if (text === null) return;
     try {
       await set(push(storeOrdersRef()), {
         itemId: id,
@@ -1959,7 +2051,6 @@ document.addEventListener("click", async (e) => {
   if (act === "approve-order") {
     const order = storeOrders[id];
     if (!order || order.status !== 'pending') return;
-    // 再次校验分数以防万一
     if (currentScore < order.cost) return toast("SUB积分不足，无法发货", "err");
     
     await update(ref(db, `global/store/orders/${id}`), { status: 'approved' });
@@ -1974,6 +2065,12 @@ document.addEventListener("click", async (e) => {
     await update(ref(db, `global/store/orders/${id}`), { status: 'rejected' });
     await addLog("拒绝兑换", order.itemName);
     toast("已拒绝订单", "ok");
+    return;
+  }
+  if (act === "del-order") {
+    if (!confirm("确定要删除这条历史兑换记录吗？")) return;
+    await remove(ref(db, `global/store/orders/${id}`));
+    toast("记录已删除", "ok");
     return;
   }
 
