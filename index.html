@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DAILY QUEST PANEL</title>
+<style>
+  :root{
+    --bg:#05070b;--txt:#c8d4e6;--dim:#5f7189;
+    --neon:#39ff9e;--cyan:#4de1ff;--orange:#ffa23a;--red:#ff3d63;--gold:#ffd257;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{min-height:100%}
+  body{
+    font-family:var(--sans);color:var(--txt);
+    background:radial-gradient(900px 520px at 50% -12%, rgba(28,84,148,.38), transparent 70%), var(--bg);
+    display:flex;justify-content:center;padding:18px 10px 40px;
+    -webkit-font-smoothing:antialiased;
+  }
+  body.role-dom{ background:radial-gradient(900px 520px at 50% -12%, rgba(120,30,70,.30), transparent 70%), var(--bg); }
+
+  .panel{
+    position:relative;width:100%;max-width:440px;padding:14px 14px 16px;
+    border-radius:14px;background:linear-gradient(180deg,#0d131c 0%,#070a0f 100%);
+    border:1px solid rgba(90,150,220,.18);
+    box-shadow:0 0 0 1px rgba(0,0,0,.7),0 30px 70px -25px rgba(0,140,255,.30);
+    overflow:hidden;
+  }
+  body.role-dom .panel{border-color:rgba(255,61,99,.28);}
+  
+  /* 顶部状态栏 */
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;color:var(--dim);text-transform:uppercase}
+  .right-meta{display:flex;align-items:center;gap:6px}
+  .role-badge{font-family:var(--mono);font-size:9px;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid}
+  .role-badge.sub{color:var(--neon);border-color:rgba(57,255,158,.45);background:rgba(57,255,158,.08)}
+  .role-badge.dom{color:var(--red);border-color:rgba(255,61,99,.5);background:rgba(255,61,99,.1)}
+  .net-dot{width:7px;height:7px;border-radius:50%;background:var(--orange);box-shadow:0 0 8px var(--orange);}
+  .net-dot.online{background:var(--neon);box-shadow:0 0 8px var(--neon);}
+
+  /* 日历 */
+  .calendar{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:4px;}
+  .cal-day{
+    flex:1;min-width:45px;text-align:center;padding:6px 0;border-radius:6px;
+    background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);
+    font-family:var(--mono);font-size:9px;color:var(--dim);cursor:pointer;
+  }
+  .cal-day.active{background:rgba(77,225,255,.15);border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 10px rgba(77,225,255,.2);}
+  .cal-day span{display:block;font-size:14px;font-weight:bold;color:#fff;margin-top:3px;}
+  .cal-day.active span{color:var(--cyan);}
+
+  /* 头部问候语 */
+  .greet{font-size:15.5px;font-weight:700;color:#eaf2ff;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;}
+  .greet-sub{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-bottom:12px;}
+
+  /* 进度条 */
+  .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;}
+  .bar > i{display:block;height:100%;background:linear-gradient(90deg,#4de1ff,#39ff9e);width:0%;transition:width .4s;}
+  
+  .sec-h{display:flex;align-items:center;justify-content:space-between;margin:15px 0 7px;
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
+
+  /* 冻结提示 */
+  .frozen-alert{
+    display:none;background:rgba(255,61,99,.15);border:1px solid var(--red);
+    color:var(--red);padding:10px;border-radius:8px;text-align:center;
+    font-family:var(--mono);font-size:11px;margin-bottom:10px;
+  }
+  .is-locked .frozen-alert{display:block;}
+  .is-locked .task, .is-locked .chal-btn, .is-locked .pen, .is-locked .editable {pointer-events:none;opacity:0.6;filter:grayscale(0.8);}
+
+  /* 任务卡 */
+  .task{display:flex;gap:9px;padding:8px;margin-bottom:6px;border-radius:7px;
+    background:rgba(255,255,255,.022);border:1px solid rgba(120,170,230,.09);
+    border-left:2px solid var(--orange);cursor:pointer;user-select:none;transition:all .2s;}
+  .task.done{border-left-color:var(--neon);background:rgba(57,255,158,.05);}
+  .task .box{width:15px;height:15px;border:1.5px solid #5f7189;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:transparent;flex-shrink:0;}
+  .task.done .box{background:var(--neon);border-color:var(--neon);color:#000;}
+  .task .title{font-size:12.5px;font-weight:600;color:#e2ecfa;display:flex;justify-content:space-between;}
+  .task .desc{font-size:10.5px;color:#7d90a8;margin-top:3px;}
+  
+  /* 限时挑战 */
+  .chal{background:rgba(77,225,255,.05);border:1px solid rgba(77,225,255,.2);border-radius:8px;padding:10px;margin-bottom:10px;}
+  .chal-name{font-size:12.5px;font-weight:bold;color:#fff;margin-bottom:4px;}
+  .chal-desc{font-size:10px;color:#7d90a8;margin-bottom:8px;}
+  .cd{font-family:var(--mono);font-size:22px;color:var(--cyan);font-weight:bold;text-shadow:0 0 10px rgba(77,225,255,.4);margin-bottom:8px;}
+  .chal-btn{width:100%;padding:8px;border-radius:6px;border:1px solid var(--cyan);background:rgba(77,225,255,.1);color:var(--cyan);font-family:var(--mono);font-size:11px;cursor:pointer;text-align:center;}
+
+  /* 规章墙 & 评语 */
+  .rules-box{background:rgba(255,210,87,.05);border:1px solid rgba(255,210,87,.2);border-radius:8px;padding:10px;margin-bottom:10px;font-size:10.5px;line-height:1.6;color:#b8c8da;}
+  .rules-box ul{padding-left:15px;margin-top:5px;}
+  .rules-box li{margin-bottom:4px;}
+  
+  .cmt-box{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.2);border-radius:8px;padding:10px;font-size:11px;line-height:1.6;color:#eaf2ff;}
+  .cmt-box textarea{width:100%;background:rgba(0,0,0,.2);border:1px solid var(--dim);color:#fff;padding:5px;border-radius:4px;font-family:var(--sans);resize:vertical;margin-top:5px;}
+
+  /* Dom 操作按钮 */
+  .dom-actions{display:none;margin-top:15px;padding-top:10px;border-top:1px dashed rgba(120,170,230,.2);gap:10px;}
+  body.role-dom .dom-actions{display:flex;}
+  .btn-dom{flex:1;padding:10px;border-radius:6px;font-family:var(--mono);font-size:11px;font-weight:bold;cursor:pointer;text-align:center;border:1px solid;background:transparent;}
+  .btn-freeze{color:var(--orange);border-color:var(--orange);}
+  .btn-freeze.active{color:var(--neon);border-color:var(--neon);}
+  .btn-add{color:var(--cyan);border-color:var(--cyan);}
+
+  .sync-hint{margin-top:10px;text-align:center;font-family:var(--mono);font-size:8.5px;color:#3d4a5c;}
+</style>
+</head>
+<body>
+
+<div class="panel" id="mainPanel">
+  <div class="topbar">
+    <span id="topDate">DATE</span>
+    <span class="right-meta">
+      <span class="net-dot" id="netDot"></span>
+      <span class="role-badge" id="roleBadge">SUB</span>
+    </span>
+  </div>
+
+  <!-- 日历（东八区自动生成） -->
+  <div class="calendar" id="calendarContainer"></div>
+
+  <div class="frozen-alert" id="frozenAlert">⚠ 当日面板已被上位方冻结，无法编辑</div>
+
+  <div class="greet">今天也要做个乖孩子。</div>
+  <div class="greet-sub">—— 规矩就是规矩，别让我说第二遍。</div>
+
+  <div style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:5px;color:var(--dim);">
+    <span>今日完成度</span><span id="ovNum">0 / 0</span>
+  </div>
+  <div class="bar"><i id="ovFill"></i></div>
+
+  <div class="sec-h"><span>每日必做任务</span><span id="dailyCnt">0/0</span></div>
+  <div id="taskContainer"></div>
+
+  <div class="sec-h"><span>限时挑战</span></div>
+  <div class="chal">
+    <div class="chal-name">跪姿静默 · 三十分钟</div>
+    <div class="chal-desc">双膝跪地、背部挺直。点击开始后不得移动，中断即重置。</div>
+    <div class="cd" id="cdTimer">30:00</div>
+    <button class="chal-btn" id="chalBtn">▶ 开始挑战</button>
+  </div>
+
+  <div class="sec-h"><span>规章墙</span></div>
+  <div class="rules-box editable" id="rulesDisplay">
+    加载中...
+  </div>
+
+  <div class="sec-h"><span>DADDY 评语</span></div>
+  <div class="cmt-box" id="cmtDisplay">
+    暂无评语
+  </div>
+
+  <!-- Dom 专属操作区 -->
+  <div class="dom-actions">
+    <button class="btn-dom btn-add" id="addTaskBtn">+ 新增任务</button>
+    <button class="btn-dom btn-freeze" id="freezeBtn">🔒 冻结面板</button>
+  </div>
+
+  <div class="sync-hint" id="syncHint">SYNC · 等待连接</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.7.0/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.7.0/firebase-database-compat.js"></script>
+
+<script>
+(function () {
+  /* ============================================================
+     ★ 必须修改：FIREBASE_URL 填你的数据库链接
+     ============================================================ */
+  var FIREBASE_URL = ""; 
+  var ROLE = (new URLSearchParams(location.search).get('role') === 'dom') ? 'dom' : 'sub';
+
+  // --- 界面元素 ---
+  var mainPanel = document.getElementById('mainPanel');
+  var netDot = document.getElementById('netDot');
+  var syncHint = document.getElementById('syncHint');
+  var calendarContainer = document.getElementById('calendarContainer');
+  var taskContainer = document.getElementById('taskContainer');
+  var freezeBtn = document.getElementById('freezeBtn');
+  var addTaskBtn = document.getElementById('addTaskBtn');
+  
+  document.getElementById('roleBadge').textContent = ROLE.toUpperCase();
+  document.getElementById('roleBadge').className = 'role-badge ' + ROLE;
+  document.body.classList.add('role-' + ROLE);
+
+  // --- 全局状态 ---
+  var dbState = {}; // 格式: { "2026-12-01": { tasks: [], isLocked: false, rules: "", comment: "" } }
+  var currentDate = ""; // 当前选中的日期 YYYY-MM-DD
+  var cloudRef = null;
+  var cloudOn = false;
+
+  // --- 日期处理 (强制东八区) ---
+  function getT8Date(offset = 0) {
+    var now = new Date();
+    // 转换为 UTC+8 时间
+    var utc8 = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (8 * 3600000) + offset * 86400000);
+    return utc8;
+  }
+  function formatDate(dateObj) {
+    var y = dateObj.getFullYear();
+    var m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    var d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  // --- 初始化 ---
+  function init() {
+    currentDate = formatDate(getT8Date());
+    renderCalendar();
+
+    if (FIREBASE_URL && typeof firebase !== 'undefined') {
+      try {
+        firebase.initializeApp({ databaseURL: FIREBASE_URL });
+        cloudRef = firebase.database().ref('dq/panel_v4');
+        cloudOn = true;
+        netDot.classList.add('online');
+        syncHint.textContent = 'SYNC · 云端已连接';
+        
+        cloudRef.on('value', function(snap) {
+          var data = snap.val();
+          dbState = data || {};
+          ensureDayData(currentDate);
+          render();
+        });
+      } catch(e) {
+        cloudOn = false;
+        syncHint.textContent = 'SYNC · 连接失败，本地模式';
+        loadLocal();
+      }
+    } else {
+      syncHint.textContent = 'SYNC · 未配置云端 (仅本机生效)';
+      loadLocal();
+    }
+  }
+
+  // --- 本地存储逻辑（无 Firebase 时） ---
+  function loadLocal() {
+    var d = localStorage.getItem('dq_v4');
+    if (d) dbState = JSON.parse(d);
+    ensureDayData(currentDate);
+    render();
+  }
+  function save() {
+    if (cloudOn && cloudRef) cloudRef.set(dbState);
+    else localStorage.setItem('dq_v4', JSON.stringify(dbState));
+  }
+
+  // --- 确保某天数据结构存在 ---
+  function ensureDayData(dateStr) {
+    if (!dbState[dateStr]) {
+      dbState[dateStr] = {
+        isLocked: false,
+        tasks: [
+          { id: "1", title: "晨间静默", desc: "下床静立三分钟", done: false },
+          { id: "2", title: "饮水管控", desc: "饮水1200ml分四次", done: false }
+        ],
+        rules: "1. 每日必须完成所有必做任务。\n2. 未经允许不可触碰自己。\n3. 汇报需及时，不可敷衍。",
+        comment: "今天也要乖乖的。",
+        chalState: "ready",
+        chalStart: 0
+      };
+    }
+  }
+
+  // --- 渲染日历 ---
+  function renderCalendar() {
+    calendarContainer.innerHTML = '';
+    // 显示今天及未来2天，过去2天
+    for (let i = -2; i <= 2; i++) {
+      var d = getT8Date(i);
+      var dateStr = formatDate(d);
+      var weekDays = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+      
+      var el = document.createElement('div');
+      el.className = 'cal-day' + (dateStr === currentDate ? ' active' : '');
+      el.innerHTML = `${weekDays[d.getDay()]}<span>${d.getDate()}</span>`;
+      
+      el.addEventListener('click', function() {
+        currentDate = dateStr;
+        ensureDayData(currentDate);
+        renderCalendar(); // 更新高亮
+        render(); // 重绘当天数据
+      });
+      calendarContainer.appendChild(el);
+    }
+  }
+
+  // --- 核心渲染逻辑 ---
+  function render() {
+    var dayData = dbState[currentDate];
+    if (!dayData) return;
+
+    // 日期显示
+    document.getElementById('topDate').textContent = currentDate;
+
+    // 1. 冻结状态
+    mainPanel.classList.toggle('is-locked', dayData.isLocked);
+    if (ROLE === 'dom') {
+      freezeBtn.textContent = dayData.isLocked ? '🔓 解冻面板' : '🔒 冻结面板';
+      freezeBtn.classList.toggle('active', dayData.isLocked);
+    }
+
+    // 2. 任务列表
+    taskContainer.innerHTML = '';
+    var doneCount = 0;
+    dayData.tasks.forEach(function(t, index) {
+      if (t.done) doneCount++;
+      var el = document.createElement('div');
+      el.className = 'task' + (t.done ? ' done' : '');
+      
+      // Sub端只能点击，Dom端点击修改，长按删除
+      el.innerHTML = `
+        <div class="box">✓</div>
+        <div style="flex:1">
+          <div class="title">${t.title}</div>
+          <div class="desc">${t.desc}</div>
+        </div>
+      `;
+      
+      el.addEventListener('click', function(e) {
+        if (dayData.isLocked) return;
+        if (ROLE === 'sub') {
+          // Sub 只能切换完成状态
+          dayData.tasks[index].done = !dayData.tasks[index].done;
+          save(); render();
+        } else {
+          // Dom 点击直接编辑任务
+          var newTitle = prompt("修改任务名称:", t.title);
+          if (newTitle !== null && newTitle.trim() !== "") {
+            var newDesc = prompt("修改任务要求:", t.desc);
+            dayData.tasks[index].title = newTitle;
+            dayData.tasks[index].desc = newDesc || t.desc;
+            save(); render();
+          }
+        }
+      });
+
+      // Dom 专属：长按删除任务
+      if (ROLE === 'dom') {
+        var timer;
+        el.addEventListener('touchstart', function() {
+          timer = setTimeout(function() {
+            if(confirm('确定删除该任务？')) {
+              dayData.tasks.splice(index, 1);
+              save(); render();
+            }
+          }, 800);
+        });
+        el.addEventListener('touchend', function() { clearTimeout(timer); });
+        el.addEventListener('mousedown', function() {
+          timer = setTimeout(function() {
+            if(confirm('确定删除该任务？')) {
+              dayData.tasks.splice(index, 1);
+              save(); render();
+            }
+          }, 800);
+        });
+        el.addEventListener('mouseup', function() { clearTimeout(timer); });
+      }
+
+      taskContainer.appendChild(el);
+    });
+
+    // 进度条
+    document.getElementById('ovNum').textContent = doneCount + ' / ' + dayData.tasks.length;
+    document.getElementById('dailyCnt').textContent = doneCount + '/' + dayData.tasks.length;
+    var pct = dayData.tasks.length === 0 ? 0 : (doneCount / dayData.tasks.length * 100);
+    document.getElementById('ovFill').style.width = pct + '%';
+
+    // 3. 规章墙
+    var rulesDisplay = document.getElementById('rulesDisplay');
+    if (ROLE === 'dom') {
+      rulesDisplay.innerHTML = dayData.rules.replace(/\n/g, '<br>');
+      rulesDisplay.style.cursor = 'pointer';
+      rulesDisplay.onclick = function() {
+        if (dayData.isLocked) { alert('请先解冻面板再修改'); return; }
+        var newRules = prompt("编辑规章墙(换行符有效):", dayData.rules);
+        if (newRules !== null) { dayData.rules = newRules; save(); render(); }
+      };
+    } else {
+      rulesDisplay.innerHTML = dayData.rules.replace(/\n/g, '<br>');
+      rulesDisplay.style.cursor = 'default';
+      rulesDisplay.onclick = null;
+    }
+
+    // 4. 评语
+    var cmtDisplay = document.getElementById('cmtDisplay');
+    if (ROLE === 'dom') {
+      cmtDisplay.innerHTML = '';
+      var ta = document.createElement('textarea');
+      ta.rows = 3;
+      ta.value = dayData.comment || "";
+      ta.placeholder = "输入今日评语...";
+      ta.disabled = dayData.isLocked;
+      ta.onblur = function() {
+        dayData.comment = ta.value;
+        save();
+      };
+      cmtDisplay.appendChild(ta);
+    } else {
+      cmtDisplay.innerHTML = dayData.comment ? dayData.comment.replace(/\n/g, '<br>') : '暂无评语';
+    }
+  }
+
+  // --- Dom 操作事件 ---
+  freezeBtn.addEventListener('click', function() {
+    var dayData = dbState[currentDate];
+    dayData.isLocked = !dayData.isLocked;
+    save();
+    render();
+  });
+
+  addTaskBtn.addEventListener('click', function() {
+    var dayData = dbState[currentDate];
+    if(dayData.isLocked) { alert('请先解冻面板'); return; }
+    
+    var title = prompt("请输入任务名称:");
+    if (!title) return;
+    var desc = prompt("请输入具体要求:");
+    if (!desc) desc = "按要求执行";
+    
+    dayData.tasks.push({ id: Date.now().toString(), title: title, desc: desc, done: false });
+    save();
+    render();
+  });
+
+  // 启动
+  init();
+
+})();
+</script>
+</body>
+</html>
