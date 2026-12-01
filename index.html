@@ -54,28 +54,29 @@
   .cal-day.active{background:var(--cyan);color:#000;font-weight:bold;}
   .cal-day.empty{visibility:hidden;}
 
-  /* 进度 */
+  /* 进度条 */
   .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;}
   .bar > i{display:block;height:100%;background:linear-gradient(90deg,#4de1ff,#39ff9e);width:0%;transition:width .4s;}
   .sec-h{display:flex;justify-content:space-between;margin:15px 0 7px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
 
   /* 冻结 */
   .frozen-alert{display:none;background:rgba(255,61,99,.15);border:1px solid var(--red);color:var(--red);padding:10px;border-radius:8px;text-align:center;font-size:11px;margin-bottom:10px;}
-  .is-locked .task, .is-locked .chal-btn, .is-locked .ai, .is-locked .wheel-btn, .is-locked .shop-item {pointer-events:none;opacity:0.6;filter:grayscale(0.8);}
+  .is-locked .task, .is-locked .chal-btn, .is-locked .ai, .is-locked .shop-item {pointer-events:none;opacity:0.6;filter:grayscale(0.8);}
 
   /* 任务 */
   .task{display:flex;gap:9px;padding:8px;margin-bottom:6px;border-radius:7px;background:rgba(255,255,255,.022);border:1px solid rgba(120,170,230,.09);border-left:2px solid var(--orange);cursor:pointer;transition:all .2s;}
   .task.pending{border-left-color:var(--gold); background:rgba(255,210,87,.05);}
   .task.done{border-left-color:var(--neon);background:rgba(57,255,158,.05);}
-  .task.timeout{border-left-color:var(--red);background:rgba(255,61,99,.1);}
+  .task.missed{border-left-color:var(--red);background:rgba(255,61,99,.1);}
   .task .box{width:15px;height:15px;border:1.5px solid #5f7189;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:10px;color:transparent;flex-shrink:0;}
   .task.done .box{background:var(--neon);border-color:var(--neon);color:#000;}
   .task.pending .box{background:var(--gold);border-color:var(--gold);color:#000;}
-  .task.timeout .box{background:var(--red);border-color:var(--red);color:#fff;}
+  .task.missed .box{background:var(--red);border-color:var(--red);color:#fff;}
   .task .title{font-size:12.5px;font-weight:600;color:#e2ecfa;display:flex;justify-content:space-between;}
   .task .desc{font-size:10.5px;color:#7d90a8;margin-top:3px;}
-  .task .time{font-size:9px;color:var(--orange);}
   .task .proof{font-size:10px;color:var(--gold);margin-top:4px;background:rgba(255,210,87,.1);padding:4px;border-radius:4px;}
+  .task .score-tag{font-size:9px;color:var(--gold);margin-left:5px;}
+  .task .penalty-tag{font-size:9px;color:var(--red);margin-left:5px;}
 
   /* 挑战 */
   .chal{background:rgba(77,225,255,.05);border:1px solid rgba(77,225,255,.2);border-radius:8px;padding:10px;margin-bottom:10px;}
@@ -96,13 +97,7 @@
   .ai.applying .an{color:var(--cyan);}
   .ai .ad{font-size:9px;color:#7b8da3;}
 
-  /* 热力图 */
-  .heatmap{display:grid;grid-template-columns:repeat(7, 1fr);gap:3px;margin-top:5px;}
-  .hm-cell{width:100%;aspect-ratio:1;border-radius:2px;background:rgba(255,255,255,.05);}
-  .hm-cell.done{background:var(--neon);box-shadow:0 0 5px rgba(57,255,158,.4);}
-  .hm-cell.partial{background:rgba(57,255,158,.4);}
-
-  /* 弹窗面板 (商城与轮盘) */
+  /* 弹窗面板 */
   .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9990;display:none;justify-content:center;align-items:flex-end;}
   .modal-overlay.show{display:flex;}
   .modal-content{background:#0d131c;width:100%;max-width:440px;border-radius:16px 16px 0 0;padding:20px;border-top:1px solid var(--cyan);max-height:80vh;overflow-y:auto;animation:slideUp .3s ease;}
@@ -114,15 +109,13 @@
   .shop-info h4{color:#fff;font-size:13px;margin-bottom:3px;}
   .shop-info p{font-size:10px;color:var(--gold);}
   .shop-btn{padding:6px 12px;border-radius:6px;background:rgba(57,255,158,.1);color:var(--neon);border:1px solid var(--neon);font-size:11px;cursor:pointer;}
+  .shop-btn.pending{background:rgba(255,162,58,.1);color:var(--orange);border-color:var(--orange);}
 
-  /* 轮盘 */
-  .wheel-container{display:flex;flex-direction:column;align-items:center;padding:20px 0;}
-  .wheel{width:200px;height:200px;border-radius:50%;border:4px dashed var(--gold);display:flex;justify-content:center;align-items:center;font-size:20px;font-weight:bold;color:var(--gold);text-align:center;padding:20px;transition:transform 3s cubic-bezier(0.25, 0.1, 0.25, 1);}
-  .wheel-result{margin-top:20px;font-size:18px;color:var(--neon);font-weight:bold;}
-
-  /* 评语 */
-  .cmt-box{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.2);border-radius:8px;padding:10px;font-size:11px;color:#eaf2ff;}
+  /* 评语 & 日志 */
+  .cmt-box{background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.2);border-radius:8px;padding:10px;font-size:11px;color:#eaf2ff;margin-bottom:10px;}
   .cmt-box textarea{width:100%;background:rgba(0,0,0,.2);border:1px solid var(--dim);color:#fff;padding:5px;margin-top:5px;}
+  .log-box{background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:10px;font-family:var(--mono);font-size:9px;color:#7d90a8;line-height:1.6;max-height:120px;overflow-y:auto;}
+  .log-item{margin-bottom:4px;border-bottom:1px dashed rgba(255,255,255,.05);padding-bottom:4px;}
 
   /* Dom 控制 */
   .dom-actions{display:none;margin-top:15px;padding-top:10px;border-top:1px dashed rgba(120,170,230,.2);gap:6px;flex-wrap:wrap;}
@@ -133,6 +126,8 @@
   .btn-freeze{color:var(--orange);border-color:var(--orange);}
   .btn-add{color:var(--neon);border-color:var(--neon);}
   .btn-extra{color:var(--gold);border-color:var(--gold);}
+  .sub-actions{display:none;margin-top:10px;}
+  body.role-sub .sub-actions{display:flex;}
 
   /* 全屏遮罩弹窗 */
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:none;flex-direction:column;justify-content:center;align-items:center;padding:20px;text-align:center;}
@@ -147,10 +142,10 @@
 
 <!-- 心跳 -->
 <div class="overlay" id="hbOverlay">
-  <div class="ov-box">
-    <h3>💓 上位方呼叫</h3>
+  <div class="ov-box" style="border-color:var(--red);">
+    <h3 style="color:var(--red);">💓 上位方呼叫</h3>
     <p style="font-size:12px;margin-bottom:10px;">请在 <span id="hbTimer" style="color:var(--red);font-size:18px;font-weight:bold;">60</span> 秒内响应</p>
-    <button class="ov-btn" id="hbBtn" style="background:var(--cyan);color:#000;">我在这里</button>
+    <button class="ov-btn" id="hbBtn" style="background:var(--red);color:#fff;">我在这里</button>
   </div>
 </div>
 
@@ -168,20 +163,8 @@
   <div class="modal-content">
     <div class="modal-title"><span>🛍️ 奖励商城</span><span class="close-btn" onclick="document.getElementById('shopModal').classList.remove('show')">✕ 关闭</span></div>
     <div id="shopList"></div>
-    <button class="btn-dom btn-extra" id="addShopItem" style="width:100%;margin-top:10px;">+ 上架商品</button>
-  </div>
-</div>
-
-<!-- 轮盘弹窗 -->
-<div class="modal-overlay" id="wheelModal">
-  <div class="modal-content">
-    <div class="modal-title"><span>🎡 惩罚轮盘</span><span class="close-btn" onclick="document.getElementById('wheelModal').classList.remove('show')">✕ 关闭</span></div>
-    <div class="wheel-container">
-      <div class="wheel" id="wheelDisc">点击下方按钮开始</div>
-      <button class="chal-btn" id="spinBtn" style="margin-top:20px;width:120px;">开始抽取</button>
-      <div class="wheel-result" id="wheelResult"></div>
-    </div>
-    <button class="btn-dom btn-extra" id="addWheelItem" style="width:100%;margin-top:10px;">+ 添加惩罚项</button>
+    <button class="btn-dom btn-extra" id="addShopItem" style="width:100%;margin-top:10px;">+ 主动上架商品</button>
+    <button class="btn-dom btn-add" id="applyShopItem" style="width:100%;margin-top:10px;display:none;">+ 申请上架商品</button>
   </div>
 </div>
 
@@ -217,6 +200,7 @@
     <div class="chal-name" id="chalName">跪姿静默 · 三十分钟</div>
     <div class="chal-desc" id="chalDesc">双膝跪地、背部挺直。点击开始后不得移动。</div>
     <div class="cd" id="cdTimer">30:00</div>
+    <div class="bar" style="margin-bottom:8px;"><i id="chalFill"></i></div>
     <button class="chal-btn" id="chalBtn">▶ 开始挑战</button>
   </div>
 
@@ -224,18 +208,21 @@
   <div class="ach" id="badgeContainer"></div>
   <button class="badge-add btn-dom btn-extra" id="addBadgeBtn" style="width:100%;margin-top:5px;display:none;">+ 新增徽章</button>
 
-  <div class="sec-h"><span>本月打卡热力图</span></div>
-  <div class="heatmap" id="heatmapContainer"></div>
-
   <div class="sec-h"><span>DADDY 评语</span></div>
   <div class="cmt-box" id="cmtDisplay"></div>
+
+  <div class="sec-h"><span>操作日志</span></div>
+  <div class="log-box" id="logContainer"></div>
 
   <div class="dom-actions">
     <button class="btn-dom btn-warn" id="warnBtnDom">🚨 警告</button>
     <button class="btn-dom btn-hb" id="hbBtnDom">💓 心跳</button>
     <button class="btn-dom btn-freeze" id="freezeBtn">🔒 冻结</button>
-    <button class="btn-dom btn-extra" onclick="document.getElementById('wheelModal').classList.add('show')">🎡 轮盘</button>
     <button class="btn-dom btn-add" id="addTaskBtn" style="flex:100%;">+ 新增任务</button>
+  </div>
+
+  <div class="sub-actions">
+    <button class="btn-dom btn-extra" id="applyShopBtnSub" style="width:100%;" onclick="document.getElementById('shopModal').classList.add('show')">🛍️ 前往商城申请</button>
   </div>
 
   <div class="sync-hint" id="syncHint" style="margin-top:10px;text-align:center;font-size:8.5px;color:#3d4a5c;">SYNC · 等待连接</div>
@@ -258,7 +245,12 @@
   document.getElementById('roleBadge').textContent = ROLE.toUpperCase();
   document.getElementById('roleBadge').className = 'role-badge ' + ROLE;
   document.body.classList.add('role-' + ROLE);
-  if(ROLE === 'dom') document.getElementById('addBadgeBtn').style.display = 'block';
+  if(ROLE === 'dom') {
+    document.getElementById('addBadgeBtn').style.display = 'block';
+    document.getElementById('addShopItem').style.display = 'block';
+  } else {
+    document.getElementById('applyShopItem').style.display = 'block';
+  }
 
   var dbState = {};
   var currentDate = "";
@@ -267,34 +259,37 @@
   
   // --- 音频与震动引擎 ---
   var audioCtx = null;
+  var hbAudioInterval = null;
+
   function initAudio() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
   }
-  // 用户首次点击页面任意位置解锁音频
-  document.body.addEventListener('click', function() {
-    if(!audioCtx) initAudio();
-    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  }, { once: true });
+  
+  document.body.addEventListener('click', function() { initAudio(); }, { once: true });
 
   function playBeep(type) {
     if (!audioCtx) return;
     var osc = audioCtx.createOscillator();
     var gain = audioCtx.createGain();
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    
     if (type === 'warn') {
-      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.2);
-      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-      osc.start(); osc.stop(audioCtx.currentTime + 0.3);
-    } else {
-      osc.type = 'sine'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      osc.type = 'sawtooth'; 
+      osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.3);
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+      osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    } else if (type === 'heartbeat') {
+      osc.type = 'square'; 
+      osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
       osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+      if (navigator.vibrate) navigator.vibrate(100);
     }
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
 
   // --- 日期 ---
@@ -315,7 +310,7 @@
 
     if (FIREBASE_URL && typeof firebase !== 'undefined') {
       firebase.initializeApp({ databaseURL: FIREBASE_URL });
-      cloudRef = firebase.database().ref('dq/panel_v8'); 
+      cloudRef = firebase.database().ref('dq/panel_v9'); 
       netDot.classList.add('online');
       document.getElementById('syncHint').textContent = 'SYNC · 云端已连接';
       
@@ -340,7 +335,15 @@
 
   function save() {
     if (cloudRef) cloudRef.set(dbState);
-    else localStorage.setItem('dq_v8', JSON.stringify(dbState));
+    else localStorage.setItem('dq_v9', JSON.stringify(dbState));
+  }
+
+  function addLog(action, detail) {
+    var time = new Date(Date.now() + 8*3600000).toISOString().replace('T',' ').substring(0,16);
+    var logStr = `[${time}] [${ROLE.toUpperCase()}] ${action}：${detail}`;
+    if (!dbState.logs) dbState.logs = [];
+    dbState.logs.unshift(logStr);
+    if (dbState.logs.length > 30) dbState.logs.pop();
   }
 
   function ensureDayData(dateStr) {
@@ -348,18 +351,22 @@
       dbState[dateStr] = {
         isLocked: false, score: 100, 
         alert: { text: "", time: 0 }, heartbeat: { time: 0, reply: 0 },
-        chalName: "跪姿静默 · 三十分钟", chalDesc: "双膝跪地、背部挺直。点击开始后不得移动。",
-        tasks: [{ id: "1", title: "晨间静默", desc: "下床静立三分钟", status: "todo", proof: "", points: 10, deadline: "" }],
-        badges: [{ id: "b1", name: "全勤的第三日", desc: "连续3天任务全清", status: 'unlocked', reason: "" }],
-        shop: [{ id: "s1", name: "免除一次小惩罚", cost: 50 }, { id: "s2", name: "讨一个抱抱", cost: 100 }],
-        wheel: ["罚站10分钟", "禁欲1天", "打屁股20下", "口塞5分钟"],
-        comment: "乖一点。",
-        chalState: "ready", chalStart: 0
+        chal: { name: "跪姿静默", desc: "双膝跪地", points: 20, penalty: 10, state: 'ready', start: 0 },
+        tasks: [], shop: [], badges: [], comment: ""
       };
     }
-    // 兼容老数据
-    if(!dbState[dateStr].shop) dbState[dateStr].shop = [{ id: "s1", name: "免除一次小惩罚", cost: 50 }];
-    if(!dbState[dateStr].wheel) dbState[dateStr].wheel = ["罚站10分钟", "禁欲1天"];
+    // 全局徽章兼容：把所有过往解锁的徽章汇总
+    if (!dbState.globalBadges) dbState.globalBadges = [];
+    if (dbState[dateStr].badges && dbState[dateStr].badges.length > 0) {
+      dbState[dateStr].badges.forEach(b => {
+        if (b.status === 'unlocked' && !dbState.globalBadges.find(gb => gb.id === b.id)) {
+          dbState.globalBadges.push(b);
+        }
+      });
+      dbState[dateStr].badges = []; // 清空当前天的旧记录，使用全局
+    }
+    if (!dbState.logs) dbState.logs = [];
+    if (!dbState[dateStr].shop) dbState[dateStr].shop = [{ id: "s1", name: "免除一次惩罚", cost: 50, status: 'approved' }];
   }
 
   // --- 日历 ---
@@ -406,64 +413,69 @@
     }
 
     if (ROLE === 'sub' && dayData.heartbeat.time > 0 && dayData.heartbeat.reply === 0) {
-      document.getElementById('hbOverlay').classList.add('show');
+      if (!document.getElementById('hbOverlay').classList.contains('show')) {
+        document.getElementById('hbOverlay').classList.add('show');
+        if (!hbAudioInterval) hbAudioInterval = setInterval(() => playBeep('heartbeat'), 1000);
+      }
       var left = 60 - Math.floor((Date.now() - dayData.heartbeat.time) / 1000);
       document.getElementById('hbTimer').textContent = left > 0 ? left : 0;
-      if (left <= 0) document.getElementById('hbOverlay').classList.remove('show');
-      else setTimeout(checkAlerts, 1000);
+      if (left <= 0) {
+        document.getElementById('hbOverlay').classList.remove('show');
+        if (hbAudioInterval) { clearInterval(hbAudioInterval); hbAudioInterval = null; }
+      } else {
+        setTimeout(checkAlerts, 1000);
+      }
     } else {
       document.getElementById('hbOverlay').classList.remove('show');
+      if (hbAudioInterval) { clearInterval(hbAudioInterval); hbAudioInterval = null; }
     }
   }
 
-  // --- 打卡超时监测（每10秒） ---
-  setInterval(function() {
-    var dayData = dbState[currentDate];
-    if (!dayData || dayData.isLocked) return;
-    var nowT8 = getT8Date();
-    var currentTimeStr = `${String(nowT8.getHours()).padStart(2,'0')}:${String(nowT8.getMinutes()).padStart(2,'0')}`;
-    
-    var changed = false;
-    dayData.tasks.forEach(function(t) {
-      if (t.status === 'todo' && t.deadline && currentTimeStr > t.deadline) {
-        t.status = 'timeout';
-        dayData.score -= 5; // 超时自动扣分
-        changed = true;
-      }
-    });
-    if (changed) { save(); render(); }
-  }, 10000);
-
-  // --- 倒计时 ---
+  // --- 挑战倒计时自动结算 ---
   function updateChal() {
     var dayData = dbState[currentDate];
-    if (!dayData) return;
-    document.getElementById('chalName').textContent = dayData.chalName;
-    document.getElementById('chalDesc').textContent = dayData.chalDesc;
-    var cdTimer = document.getElementById('cdTimer'), chalBtn = document.getElementById('chalBtn');
+    if (!dayData || !dayData.chal) return;
+    
+    var c = dayData.chal;
+    document.getElementById('chalName').textContent = c.name;
+    document.getElementById('chalDesc').textContent = c.desc;
+    var cdTimer = document.getElementById('cdTimer'), chalBtn = document.getElementById('chalBtn'), fill = document.getElementById('chalFill');
 
-    if (dayData.chalState === 'ready') {
-      cdTimer.textContent = "30:00"; chalBtn.textContent = "▶ 开始挑战"; chalBtn.className = "chal-btn";
-    } else if (dayData.chalState === 'running') {
-      var left = Math.max(0, 30 * 60 - Math.floor((Date.now() - dayData.chalStart) / 1000));
+    if (c.state === 'ready') {
+      cdTimer.textContent = "30:00"; chalBtn.textContent = "▶ 开始挑战"; chalBtn.className = "chal-btn"; fill.style.width = '0%';
+    } else if (c.state === 'running') {
+      var total = 30 * 60;
+      var left = Math.max(0, total - Math.floor((Date.now() - c.start) / 1000));
       cdTimer.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
       chalBtn.textContent = "■ 中断并重置"; chalBtn.className = "chal-btn running";
-      if (left === 0) { dayData.chalState = 'finished'; save(); render(); }
-    } else if (dayData.chalState === 'finished') {
-      cdTimer.textContent = "00:00"; chalBtn.textContent = "✓ 挑战完成 · 点击重置"; chalBtn.className = "chal-btn finished";
+      fill.style.width = ((total - left) / total * 100) + '%';
+      
+      if (left === 0) {
+        c.state = 'finished';
+        dayData.score -= c.penalty;
+        addLog("系统", `挑战超时，扣除 ${c.penalty} 积分`);
+        save(); render();
+      }
+    } else if (c.state === 'finished') {
+      cdTimer.textContent = "00:00"; chalBtn.textContent = "✓ 挑战完成 · 点击重置"; chalBtn.className = "chal-btn finished"; fill.style.width = '100%';
     }
   }
 
   document.getElementById('chalBtn').onclick = function() {
-    var dayData = dbState[currentDate];
-    if (dayData.isLocked) return;
-    if (dayData.chalState === 'ready') { dayData.chalState = 'running'; dayData.chalStart = Date.now(); }
-    else { dayData.chalState = 'ready'; dayData.chalStart = 0; }
+    var c = dbState[currentDate].chal;
+    if (dbState[currentDate].isLocked) return;
+    if (c.state === 'ready') { c.state = 'running'; c.start = Date.now(); }
+    else if (c.state === 'running') { 
+      c.state = 'ready'; c.start = 0; 
+      dbState[currentDate].score -= c.penalty;
+      addLog("系统", `中断挑战，扣除 ${c.penalty} 积分`);
+    }
+    else { c.state = 'ready'; c.start = 0; }
     save(); render();
   };
-  setInterval(function() { if (dbState[currentDate] && dbState[currentDate].chalState === 'running') updateChal(); }, 1000);
+  setInterval(function() { if (dbState[currentDate] && dbState[currentDate].chal && dbState[currentDate].chal.state === 'running') updateChal(); }, 1000);
 
-  // --- 渲染主逻辑 ---
+  // --- 渲染 ---
   function render() {
     var dayData = dbState[currentDate];
     if (!dayData) return;
@@ -474,7 +486,7 @@
       document.getElementById('freezeBtn').textContent = dayData.isLocked ? '🔓 解冻' : '🔒 冻结';
     }
 
-    // 1. 任务
+    // 任务
     taskContainer.innerHTML = '';
     var doneCount = 0;
     dayData.tasks.forEach(function(t, index) {
@@ -484,8 +496,9 @@
       el.innerHTML = `
         <div class="box">✓</div>
         <div style="flex:1">
-          <div class="title">${t.title} <span style="font-size:9px;color:var(--gold)">+${t.points}分</span> 
-            ${t.deadline ? `<span class="time">截止 ${t.deadline}</span>` : ''}
+          <div class="title">${t.title} 
+            <span class="score-tag">+${t.points}</span>
+            <span class="penalty-tag">-${t.penalty}</span>
           </div>
           <div class="desc">${t.desc}</div>
           ${t.proof ? `<div class="proof">汇报: ${t.proof}</div>` : ''}
@@ -496,18 +509,24 @@
         if (ROLE === 'sub') {
           if (t.status === 'todo') {
             var proof = prompt("请提交完成凭证/汇报:");
-            if (proof !== null) { t.proof = proof || "已执行"; t.status = 'pending'; save(); render(); }
+            if (proof !== null) { t.proof = proof || "已执行"; t.status = 'pending'; addLog("申请完成", t.title); save(); render(); }
           } else if (t.status === 'pending') { alert("等待上位方审核中..."); }
-          else if (t.status === 'timeout') { alert("任务已超时，无法提交！"); }
-          else { if(confirm("确定取消完成状态？")) { t.status = 'todo'; save(); render(); } }
+          else if (t.status === 'missed') { alert("任务已失败！"); }
+          else { if(confirm("取消完成状态？")) { t.status = 'todo'; save(); render(); } }
         } else { // Dom
           if (t.status === 'pending') {
-            if (confirm("审核通过吗？(取消则驳回)")) { t.status = 'done'; dayData.score += t.points; }
-            else { t.status = 'todo'; t.proof = ""; }
-            save(); render();
-          } else {
-            var newTitle = prompt("修改任务名称:", t.title);
-            if (newTitle) { t.title = newTitle; save(); render(); }
+            var choice = prompt(`审核【${t.title}】\n输入 1 通过\n输入 2 驳回(要求理由)\n输入 3 标记未完成(扣分)`, "1");
+            if (choice === "1") {
+              t.status = 'done'; dayData.score += t.points; addLog("审核通过", t.title); save(); render();
+            } else if (choice === "2") {
+              var reason = prompt("请输入驳回理由:");
+              if (reason !== null) {
+                t.status = 'todo'; t.proof = ""; addLog("审核驳回", `${t.title} (理由: ${reason})`); save(); render();
+                // 这里可以实现给Sub发送驳回弹窗的机制
+              }
+            } else if (choice === "3") {
+              t.status = 'missed'; dayData.score -= t.penalty; addLog("标记未完成", `${t.title} (扣${t.penalty}分)`); save(); render();
+            }
           }
         }
       };
@@ -521,9 +540,9 @@
     document.getElementById('ovNum').textContent = doneCount + ' / ' + dayData.tasks.length;
     document.getElementById('ovFill').style.width = (dayData.tasks.length ? (doneCount / dayData.tasks.length * 100) : 0) + '%';
 
-    // 2. 徽章
+    // 徽章 (全局累计)
     badgeContainer.innerHTML = '';
-    dayData.badges.forEach((b, index) => {
+    dbState.globalBadges.forEach((b, index) => {
       var el = document.createElement('div');
       el.className = 'ai ' + b.status;
       var icon = b.status === 'unlocked' ? '🏅' : (b.status === 'applying' ? '🟡' : '🔒');
@@ -532,50 +551,57 @@
         if (dayData.isLocked) return;
         if (ROLE === 'sub') {
           if (b.status === 'locked') {
-            var reason = prompt(`申请解锁【${b.name}】\n请填写申请理由:`);
-            if (reason !== null && reason.trim() !== "") { b.status = 'applying'; b.reason = reason; save(); render(); }
-          } else if (b.status === 'applying') { alert(`已提交申请，理由：${b.reason}`); }
+            var reason = prompt(`申请解锁【${b.name}】\n请填写理由:`);
+            if (reason) { b.status = 'applying'; b.reason = reason; addLog("申请徽章", b.name); save(); render(); }
+          } else if (b.status === 'applying') { alert(`理由：${b.reason}`); }
         } else { // Dom
           if (b.status === 'applying') {
-            if (confirm(`Sub 申请【${b.name}】\n理由：${b.reason}\n\n确定通过？`)) { b.status = 'unlocked'; b.reason = ""; }
-            else { b.status = 'locked'; b.reason = ""; }
-            save(); render();
-          } else {
-            var newName = prompt("修改徽章名称:", b.name);
-            if (newName) { b.name = newName; save(); render(); }
+            if (confirm(`Sub 申请【${b.name}】\n理由：${b.reason}\n\n确定通过？`)) { 
+              b.status = 'unlocked'; addLog("解锁徽章", b.name); save(); render(); 
+            } else { b.status = 'locked'; save(); render(); }
           }
         }
       };
+      // Dom长按删除全局徽章
       if (ROLE === 'dom') {
         var timer;
-        el.addEventListener('touchstart', () => { timer = setTimeout(() => { if(confirm('删除该徽章?')) { dayData.badges.splice(index, 1); save(); render(); } }, 800); });
+        el.addEventListener('touchstart', () => { timer = setTimeout(() => { if(confirm('删除该徽章?')) { dbState.globalBadges.splice(index, 1); save(); render(); } }, 800); });
         el.addEventListener('touchend', () => clearTimeout(timer));
       }
       badgeContainer.appendChild(el);
     });
 
-    // 3. 商城渲染
+    // 商城渲染
     var shopList = document.getElementById('shopList');
     shopList.innerHTML = '';
     dayData.shop.forEach((item, index) => {
       var el = document.createElement('div'); el.className = 'shop-item';
-      el.innerHTML = `
-        <div class="shop-info"><h4>${item.name}</h4><p>💰 ${item.cost} 积分</p></div>
-        <button class="shop-btn" ${dayData.score < item.cost ? 'disabled style="opacity:.5"' : ''}>兑换</button>
-      `;
-      el.querySelector('.shop-btn').onclick = function() {
-        if (dayData.isLocked) return;
-        if (ROLE === 'sub') {
-          if (dayData.score >= item.cost) {
-            if(confirm(`确定花费 ${item.cost} 积分兑换【${item.name}】吗？`)) {
-              dayData.score -= item.cost;
-              alert("兑换成功，请等待上位方发货。");
-              save(); render(); document.getElementById('shopModal').classList.remove('show');
-            }
-          } else { alert("积分不足！"); }
-        }
-      };
-      // Dom 长按删除商品
+      var isPending = item.status === 'pending';
+      var btnHtml = isPending ? `<button class="shop-btn pending">待审核</button>` : `<button class="shop-btn">兑换</button>`;
+      el.innerHTML = `<div class="shop-info"><h4>${item.name}</h4><p>💰 ${item.cost} 积分</p></div>${btnHtml}`;
+      
+      var btn = el.querySelector('.shop-btn');
+      if (isPending && ROLE === 'dom') {
+        btn.onclick = function() {
+          if (confirm(`是否通过 Sub 申请的商品【${item.name}】？`)) {
+            item.status = 'approved'; addLog("通过商品", item.name); save(); render();
+          } else {
+            dayData.shop.splice(index, 1); addLog("驳回商品", item.name); save(); render();
+          }
+        };
+      } else if (!isPending) {
+        btn.onclick = function() {
+          if (dayData.isLocked) return;
+          if (ROLE === 'sub') {
+            if (dayData.score >= item.cost) {
+              if(confirm(`确定花费 ${item.cost} 积分兑换【${item.name}】吗？`)) {
+                dayData.score -= item.cost; addLog("兑换商品", item.name); alert("兑换成功"); save(); render(); document.getElementById('shopModal').classList.remove('show');
+              }
+            } else { alert("积分不足！"); }
+          }
+        };
+      }
+      
       if (ROLE === 'dom') {
         var timer;
         el.addEventListener('touchstart', () => { timer = setTimeout(() => { if(confirm('下架该商品?')) { dayData.shop.splice(index, 1); save(); render(); } }, 800); });
@@ -584,23 +610,7 @@
       shopList.appendChild(el);
     });
 
-    // 4. 热力图
-    var hm = document.getElementById('heatmapContainer');
-    hm.innerHTML = '';
-    var daysInMonth = new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 0).getDate();
-    for (var i = 1; i <= daysInMonth; i++) {
-      var ds = `${viewDate.getFullYear()}-${String(viewDate.getMonth()+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
-      var el = document.createElement('div'); el.className = 'hm-cell';
-      if (dbState[ds] && dbState[ds].tasks) {
-        var total = dbState[ds].tasks.length;
-        var done = dbState[ds].tasks.filter(t => t.status === 'done').length;
-        if (total > 0 && done === total) el.classList.add('done');
-        else if (done > 0) el.classList.add('partial');
-      }
-      hm.appendChild(el);
-    }
-
-    // 5. 评语
+    // 评语
     if (ROLE === 'dom') {
       cmtDisplay.innerHTML = `<textarea rows="2" id="cmtTa">${dayData.comment || ''}</textarea>`;
       document.getElementById('cmtTa').onblur = function() { dayData.comment = this.value; save(); };
@@ -608,83 +618,75 @@
       cmtDisplay.innerHTML = dayData.comment.replace(/\n/g, '<br>');
     }
 
+    // 日志
+    var logBox = document.getElementById('logContainer');
+    logBox.innerHTML = dbState.logs.map(l => `<div class="log-item">${l}</div>`).join('');
+
     updateChal();
   }
 
-  // --- 轮盘逻辑 ---
-  var isSpinning = false;
-  document.getElementById('spinBtn').onclick = function() {
-    if (isSpinning) return;
-    var dayData = dbState[currentDate];
-    if (dayData.isLocked) return;
-    isSpinning = true;
-    
-    var options = dayData.wheel;
-    if (options.length === 0) { alert("轮盘为空，请Dom添加惩罚项"); isSpinning = false; return; }
-    
-    var randomDeg = 360 * 5 + Math.floor(Math.random() * 360); // 至少转5圈
-    var wheel = document.getElementById('wheelDisc');
-    wheel.style.transform = `rotate(${randomDeg}deg)`;
-    
-    var resultEl = document.getElementById('wheelResult');
-    resultEl.textContent = "抽取中...";
-    
-    setTimeout(function() {
-      var picked = options[Math.floor(Math.random() * options.length)];
-      resultEl.textContent = `🎯 结果：${picked}`;
-      playBeep('warn');
-      isSpinning = false;
-    }, 3000);
-  };
-
   // --- Dom 控制台事件 ---
   document.getElementById('warnBtnDom').onclick = function() {
-    var text = prompt("输入警告内容:"); if (text) { dbState[currentDate].alert = { text: text, time: Date.now() }; save(); }
+    var text = prompt("输入警告内容:"); if (text) { dbState[currentDate].alert = { text: text, time: Date.now() }; addLog("发出警告", text); save(); }
   };
   document.getElementById('hbBtnDom').onclick = function() {
-    dbState[currentDate].heartbeat = { time: Date.now(), reply: 0 }; save(); alert("心跳已发送。");
+    dbState[currentDate].heartbeat = { time: Date.now(), reply: 0 }; addLog("发送心跳", "呼叫Sub"); save(); alert("心跳已发送。");
   };
   document.getElementById('freezeBtn').onclick = function() {
     dbState[currentDate].isLocked = !dbState[currentDate].isLocked; save(); render();
   };
   document.getElementById('addTaskBtn').onclick = function() {
-    var title = prompt("任务名称:"); if (!title) return;
-    var desc = prompt("任务要求:"); if (!desc) desc = "按要求执行";
-    var deadline = prompt("截止时间(如 22:00，留空不限):");
-    dbState[currentDate].tasks.push({ id: Date.now().toString(), title: title, desc: desc, status: "todo", proof: "", points: 10, deadline: deadline || "" });
-    save(); render();
+    var title = prompt("1/4 任务名称:"); if (!title) return;
+    var desc = prompt("2/4 任务要求:"); if (!desc) desc = "按要求执行";
+    var pDone = prompt("3/4 完成奖励积分:", "10"); if (!pDone) pDone = 10;
+    var pPenalty = prompt("4/4 未完成扣除积分:", "5"); if (!pPenalty) pPenalty = 5;
+    dbState[currentDate].tasks.push({ id: Date.now().toString(), title: title, desc: desc, status: "todo", proof: "", points: parseInt(pDone), penalty: parseInt(pPenalty) });
+    addLog("布置任务", title); save(); render();
   };
   document.getElementById('addBadgeBtn').onclick = function() {
     var name = prompt("徽章名称:"); if (!name) return;
     var desc = prompt("获得条件:"); if (!desc) desc = "未知";
-    dbState[currentDate].badges.push({ id: Date.now().toString(), name: name, desc: desc, status: 'locked', reason: "" });
+    dbState.globalBadges.push({ id: Date.now().toString(), name: name, desc: desc, status: 'locked', reason: "" });
     save(); render();
   };
   document.getElementById('addShopItem').onclick = function() {
-    var name = prompt("商品名称(如: 免除一次惩罚):"); if (!name) return;
+    var name = prompt("商品名称:"); if (!name) return;
     var cost = prompt("所需积分:"); if (!cost) cost = 50;
-    dbState[currentDate].shop.push({ id: Date.now().toString(), name: name, cost: parseInt(cost) });
+    dbState[currentDate].shop.push({ id: Date.now().toString(), name: name, cost: parseInt(cost), status: 'approved' });
     save(); render();
   };
-  document.getElementById('addWheelItem').onclick = function() {
-    var item = prompt("输入一个惩罚项(如: 罚站10分钟):"); if (!item) return;
-    dbState[currentDate].wheel.push(item);
-    save(); render();
-  };
-  // Dom 修改挑战标题
+  
+  // Dom 修改挑战设置
   document.getElementById('chalName').onclick = document.getElementById('chalDesc').onclick = function() {
     if (ROLE === 'dom' && !dbState[currentDate].isLocked) {
-      var newName = prompt("挑战名称:", dbState[currentDate].chalName);
-      if (newName) {
-        var newDesc = prompt("挑战描述:", dbState[currentDate].chalDesc);
-        if (newDesc) { dbState[currentDate].chalName = newName; dbState[currentDate].chalDesc = newDesc; save(); render(); }
-      }
+      var c = dbState[currentDate].chal;
+      var newName = prompt("1/4 挑战名称:", c.name); if(!newName) return;
+      var newDesc = prompt("2/4 挑战描述:", c.desc); if(!newDesc) return;
+      var newPoints = prompt("3/4 完成奖励积分:", c.points); if(!newPoints) return;
+      var newPenalty = prompt("4/4 未完成扣除积分:", c.penalty); if(!newPenalty) return;
+      c.name = newName; c.desc = newDesc; c.points = parseInt(newPoints); c.penalty = parseInt(newPenalty);
+      save(); render();
     }
   };
 
   // --- Sub 操作 ---
-  document.getElementById('hbBtn').onclick = function() { dbState[currentDate].heartbeat.reply = Date.now(); save(); document.getElementById('hbOverlay').classList.remove('show'); };
+  document.getElementById('hbBtn').onclick = function() { 
+    dbState[currentDate].heartbeat.reply = Date.now(); 
+    document.getElementById('hbOverlay').classList.remove('show'); 
+    if (hbAudioInterval) { clearInterval(hbAudioInterval); hbAudioInterval = null; }
+    save(); 
+  };
   document.getElementById('warnBtn').onclick = function() { document.getElementById('warnOverlay').classList.remove('show'); };
+
+  // Sub 申请上架商品
+  document.getElementById('applyShopItem').onclick = function() {
+    var name = prompt("申请上架的商品名称:"); if (!name) return;
+    var cost = prompt("期望的兑换积分:"); if (!cost) cost = 50;
+    dbState[currentDate].shop.push({ id: Date.now().toString(), name: name, cost: parseInt(cost), status: 'pending' });
+    addLog("申请上架", name);
+    save(); render();
+    alert("已提交申请，等待上位方审核。");
+  };
 
   setInterval(function() { if (dbState[currentDate]) checkAlerts(); }, 1000);
   init();
