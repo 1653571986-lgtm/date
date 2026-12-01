@@ -341,7 +341,6 @@
     </div>
     <span id="roleBadge" class="role-badge">DOM</span>
     
-    <!-- SUB 状态指示灯 (仅DOM端可见) -->
     <div id="subStatusIndicator" class="status-indicator hidden">
       <div id="subStatusDot" class="status-dot offline"></div>
       <span id="subStatusText">SUB 离线</span>
@@ -531,7 +530,7 @@
       <div class="card hidden" id="cardControl" style="grid-column:1/-1">
         <div class="card-title"><span>🛡 控制台</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动/打字)</button>
+          <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动/打字/扣分)</button>
           <button class="btn yellow" id="freezeBtn">❄ 冻结面板</button>
           <span id="freezeState" style="font-size:12px;color:var(--muted)"></span>
         </div>
@@ -570,6 +569,16 @@
     <div class="field">
       <label>要求SUB手打签押的文字 (选填)</label>
       <input type="text" id="domWarnSign" placeholder="留空则不需要手打。例如：我知错了，下次绝不再犯。">
+    </div>
+    <div class="row-2">
+      <div class="field">
+        <label>倒计时时间 (秒)</label>
+        <input type="number" id="domWarnDuration" min="5" value="60">
+      </div>
+      <div class="field">
+        <label>超时未完成扣除分数</label>
+        <input type="number" id="domWarnPenalty" min="0" value="10">
+      </div>
     </div>
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
       <button class="btn ghost" id="domWarnCancel">取消</button>
@@ -676,7 +685,6 @@ function requestLocation() {
   );
 }
 
-// SUB 端状态与心跳
 function initSubStatus() {
   const statusRef = ref(db, "global/sub_status");
   
@@ -764,6 +772,7 @@ const dailyRef = () => ref(db, `${dateRoot()}/dailyTasks`);
 const evalRef = () => ref(db, `${dateRoot()}/evaluation`);
 const logsRef = () => ref(db, `${dateRoot()}/logs`);
 const moodRef = () => ref(db, `${dateRoot()}/mood`);
+const penaltiesRef = () => ref(db, `${dateRoot()}/penalties`);
 const globalAchRef = () => ref(db, `global/achievements`);
 const globalFrozenRef = () => ref(db, "global/frozen");
 const globalWarnRef = () => ref(db, "global/warning");
@@ -823,6 +832,11 @@ function calculateTotalScore() {
           if (t.submission.status === 'approved') score += Number(t.plus || 0);
           if (t.submission.status === 'failed') score -= Number(t.minus || 0);
         }
+      });
+    }
+    if (dateData.penalties) {
+      Object.values(dateData.penalties).forEach(p => {
+        score -= Number(p.score || 0);
       });
     }
   });
@@ -889,7 +903,7 @@ function initGlobalListeners() {
     if (val.id === lastWarnId) return;
     lastWarnId = val.id;
     
-    if (!isDom) showWarningDialog(val.text, val.requireText, val.id);
+    if (!isDom) showWarningDialog(val.text, val.requireText, val.id, val.duration, val.penalty);
   });
 
   onValue(globalConfessionsRef(), (snap) => {
@@ -1343,6 +1357,8 @@ function initDomHandlers() {
   $("#warnBtn").onclick = () => {
     $("#domWarnText").value = "";
     $("#domWarnSign").value = "";
+    $("#domWarnDuration").value = "60";
+    $("#domWarnPenalty").value = "10";
     $("#domWarnDialog").showModal();
   };
   
@@ -1351,12 +1367,16 @@ function initDomHandlers() {
   $("#domWarnSend").onclick = async () => {
     const text = $("#domWarnText").value.trim();
     const requireText = $("#domWarnSign").value.trim();
+    const duration = Number($("#domWarnDuration").value) || 60;
+    const penalty = Number($("#domWarnPenalty").value) || 0;
     if (!text) return toast("警告内容不能为空", "err");
     
     try {
       await set(globalWarnRef(), { 
         text, 
         requireText,
+        duration,
+        penalty,
         ts: Date.now(), 
         id: Math.random().toString(36).slice(2) 
       });
@@ -1540,7 +1560,7 @@ document.addEventListener("click", async (e) => {
 let currentSignTarget = "";
 let isSigned = false;
 
-function showWarningDialog(text, requireText, warnId) {
+function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0) {
   const dialog = $("#warnDialog");
   const card = $("#warnCard");
   const textEl = $("#warnText");
@@ -1593,7 +1613,7 @@ function showWarningDialog(text, requireText, warnId) {
     }, 3000);
   }
 
-  let remain = 59;
+  let remain = duration;
   timerEl.innerHTML = `${remain}<span>s</span>`;
 
   if (warnDialogTimer) clearInterval(warnDialogTimer);
@@ -1605,6 +1625,7 @@ function showWarningDialog(text, requireText, warnId) {
     if (remain <= 0) {
       clearInterval(warnDialogTimer);
       warnDialogTimer = null;
+      handleTimeoutPenalty(warnId, penalty);
     }
   }, 1000);
 
@@ -1631,6 +1652,36 @@ function showWarningDialog(text, requireText, warnId) {
       } catch (e) {}
     }
   };
+}
+
+// 超时自动扣分逻辑
+async function handleTimeoutPenalty(warnId, penalty) {
+  if (isDom) return;
+  if (!penalty || penalty <= 0) return;
+  const dialog = $("#warnDialog");
+  if (!dialog.open) return; // 如果提前关闭了，不扣分
+  
+  // 防止重复扣分
+  let penalized = [];
+  try { penalized = JSON.parse(localStorage.getItem('penalized_warnings') || '[]'); } catch(e) {}
+  if (penalized.includes(warnId)) return;
+  
+  try {
+    await set(ref(db, `${dateRoot()}/penalties/${warnId}`), {
+      score: penalty,
+      reason: "警告超时未完成签押",
+      time: nowHHmm(),
+      ts: Date.now()
+    });
+    await addLog("系统自动扣分", `警告超时未完成，扣除 ${penalty} 分`);
+    
+    penalized.push(warnId);
+    localStorage.setItem('penalized_warnings', JSON.stringify(penalized));
+    
+    toast(`警告超时，已自动扣除 ${penalty} 分`, "err");
+  } catch (e) {
+    console.error("扣分失败", e);
+  }
 }
 
 let chimeOscillators = [];
