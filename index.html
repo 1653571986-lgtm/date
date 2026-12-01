@@ -230,7 +230,7 @@
     color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;
   }
 
-  /* 警告弹窗 */
+  /* 警告弹窗 & 视觉抖动 */
   @keyframes shake {
     0% { transform: translate(1px, 1px) rotate(0deg); }
     10% { transform: translate(-1px, -2px) rotate(-1deg); }
@@ -259,6 +259,14 @@
   .warn-title{font-size:17px;font-weight:800;color:#fca5a5}
   .warn-text{font-size:14px;line-height:1.7;color:var(--text);white-space:pre-wrap;word-break:break-word}
   
+  /* DOM端发送警告弹窗专用 */
+  .dom-warn-box {
+    background:#1c1f2a;border:1px solid var(--border);border-radius:16px;
+    padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;
+    box-shadow:0 10px 40px rgba(0,0,0,.5);
+  }
+  .dom-warn-box .warn-title { color: var(--accent); text-align: center; }
+
   .warn-sign-box {
     background: var(--panel2); border: 1px dashed var(--border); border-radius: 8px;
     padding: 10px; display: flex; flex-direction: column; gap: 6px; text-align: left;
@@ -533,14 +541,13 @@
   </div>
 </div>
 
-<!-- ==================== 警告弹窗 ==================== -->
+<!-- ==================== SUB端警告弹窗 ==================== -->
 <dialog id="warnDialog">
   <div class="warn-card" id="warnCard">
     <div class="warn-icon">⚠️</div>
     <div class="warn-title">来自 DOM 端的警告</div>
     <div class="warn-text" id="warnText">—</div>
     
-    <!-- 认错打字框 (动态显示) -->
     <div id="warnSignBox" class="warn-sign-box hidden">
       <div style="font-size:12px;color:var(--muted);">请手打下方文字以确认认错：</div>
       <div class="warn-sign-target" id="warnSignTarget"></div>
@@ -549,6 +556,25 @@
 
     <div class="warn-timer" id="warnTimer">59<span>s</span></div>
     <button class="btn red" id="warnAck">我已收到主人的警告</button>
+  </div>
+</dialog>
+
+<!-- ==================== DOM端发送警告弹窗 ==================== -->
+<dialog id="domWarnDialog">
+  <div class="dom-warn-box">
+    <div class="warn-title">发送警告</div>
+    <div class="field">
+      <label>警告内容 (必填)</label>
+      <textarea id="domWarnText" rows="3" placeholder="例如：你今天的任务怎么又没完成？"></textarea>
+    </div>
+    <div class="field">
+      <label>要求SUB手打签押的文字 (选填)</label>
+      <input type="text" id="domWarnSign" placeholder="留空则不需要手打。例如：我知错了，下次绝不再犯。">
+    </div>
+    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
+      <button class="btn ghost" id="domWarnCancel">取消</button>
+      <button class="btn red" id="domWarnSend">发送警告</button>
+    </div>
   </div>
 </dialog>
 
@@ -654,13 +680,9 @@ function requestLocation() {
 function initSubStatus() {
   const statusRef = ref(db, "global/sub_status");
   
-  // 设置初始状态
   set(statusRef, { state: 'online', lastActive: Date.now() });
-  
-  // 页面关闭时尝试标记离线
   onDisconnect(statusRef).set({ state: 'offline', lastActive: Date.now() });
 
-  // 定时心跳 (每 10 秒)
   if (subHeartbeatInterval) clearInterval(subHeartbeatInterval);
   subHeartbeatInterval = setInterval(() => {
     if (!document.hidden) {
@@ -668,13 +690,10 @@ function initSubStatus() {
     }
   }, 10000);
 
-  // 切屏检测
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      // 切后台标记为 away
       set(statusRef, { state: 'away', lastActive: Date.now() });
     } else {
-      // 切回来标记 online
       set(statusRef, { state: 'online', lastActive: Date.now() });
     }
   });
@@ -858,7 +877,6 @@ function initGlobalListeners() {
     applyFrozenUI();
   });
 
-  // 警告监听
   let lastWarnId = null;
   onValue(globalWarnRef(), (snap) => {
     const val = snap.val();
@@ -886,7 +904,6 @@ function initGlobalListeners() {
       }
     });
 
-    // DOM 端监听 SUB 端状态
     onValue(globalStatusRef(), (snap) => {
       const st = snap.val();
       const dot = $("#subStatusDot");
@@ -897,7 +914,6 @@ function initGlobalListeners() {
         return;
       }
       const now = Date.now();
-      // 超过 25 秒没心跳认为离线
       if (now - st.lastActive > 25000 || st.state === 'offline') {
         dot.className = "status-dot offline";
         txt.textContent = "SUB 离线";
@@ -1323,20 +1339,29 @@ function initDomHandlers() {
     } catch(e) { toast("清除失败", "err"); }
   };
 
-  $("#warnBtn").onclick = async () => {
-    const text = prompt("请输入警告内容：");
-    if (!text || !text.trim()) return toast("警告内容不能为空", "err");
-    
-    const requireText = prompt("请输入要求SUB端手打签押的文字（例如：我知错了，下次绝不再犯。\n留空则不强制要求手打）：");
+  // DOM 端新的警告弹窗逻辑
+  $("#warnBtn").onclick = () => {
+    $("#domWarnText").value = "";
+    $("#domWarnSign").value = "";
+    $("#domWarnDialog").showModal();
+  };
+  
+  $("#domWarnCancel").onclick = () => $("#domWarnDialog").close();
+  
+  $("#domWarnSend").onclick = async () => {
+    const text = $("#domWarnText").value.trim();
+    const requireText = $("#domWarnSign").value.trim();
+    if (!text) return toast("警告内容不能为空", "err");
     
     try {
       await set(globalWarnRef(), { 
-        text: text.trim(), 
-        requireText: (requireText && requireText.trim()) ? requireText.trim() : "",
+        text, 
+        requireText,
         ts: Date.now(), 
         id: Math.random().toString(36).slice(2) 
       });
-      await addLog("发送警告", text.trim().slice(0, 50));
+      await addLog("发送警告", text.slice(0, 50));
+      $("#domWarnDialog").close();
       toast("警告已发送", "ok");
     } catch (e) { toast("发送失败", "err"); }
   };
@@ -1510,7 +1535,7 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ============================================================
-   警告弹窗逻辑 (视觉抖动 + 循环震动 + 认错打字)
+   警告弹窗逻辑 (SUB端)
    ============================================================ */
 let currentSignTarget = "";
 let isSigned = false;
@@ -1526,12 +1551,10 @@ function showWarningDialog(text, requireText, warnId) {
   const signInput = $("#warnSignInput");
 
   textEl.textContent = text;
-  ackBtn.disabled = false;
-  ackBtn.textContent = "我已收到主人的警告";
-
+  
   // 处理签押
   currentSignTarget = requireText || "";
-  isSigned = !currentSignTarget; // 如果没有要求，直接算签好
+  isSigned = !currentSignTarget;
 
   if (currentSignTarget) {
     signBox.classList.remove("hidden");
@@ -1539,7 +1562,6 @@ function showWarningDialog(text, requireText, warnId) {
     signInput.value = "";
     signInput.disabled = false;
     
-    // 如果字打错了，就锁住按钮
     ackBtn.disabled = true;
     ackBtn.textContent = "请先完成文字签押";
 
@@ -1556,14 +1578,13 @@ function showWarningDialog(text, requireText, warnId) {
     };
   } else {
     signBox.classList.add("hidden");
+    ackBtn.disabled = false;
+    ackBtn.textContent = "我已收到主人的警告";
   }
 
-  // 视觉抖动
   card.classList.add("shake-active");
-  // 声音
   playWarningChime();
   
-  // 震动
   if (navigator.vibrate) {
     navigator.vibrate([500, 200, 500, 200, 1000]);
     if (vibrateInterval) clearInterval(vibrateInterval);
@@ -1588,7 +1609,6 @@ function showWarningDialog(text, requireText, warnId) {
   }, 1000);
 
   ackBtn.onclick = () => {
-    // 如果要求打字但没打完，拦截
     if (currentSignTarget && !isSigned) {
       toast("请完整打出要求的文字", "err");
       return;
@@ -1672,7 +1692,6 @@ function bootApp() {
   startGlobalTimer();
   setSelectedDate(todayKey());
 
-  // SUB端登录后主动请求一次定位
   if (!isDom) {
     requestLocation();
     initSubStatus();
