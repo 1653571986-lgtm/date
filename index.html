@@ -209,7 +209,24 @@
     color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;
   }
 
-  /* 警告弹窗 */
+  /* 警告弹窗 & 视觉抖动 */
+  @keyframes shake {
+    0% { transform: translate(1px, 1px) rotate(0deg); }
+    10% { transform: translate(-1px, -2px) rotate(-1deg); }
+    20% { transform: translate(-3px, 0px) rotate(1deg); }
+    30% { transform: translate(3px, 2px) rotate(0deg); }
+    40% { transform: translate(1px, -1px) rotate(1deg); }
+    50% { transform: translate(-1px, 2px) rotate(-1deg); }
+    60% { transform: translate(-3px, 1px) rotate(0deg); }
+    70% { transform: translate(3px, 1px) rotate(-1deg); }
+    80% { transform: translate(-1px, -1px) rotate(1deg); }
+    90% { transform: translate(1px, 2px) rotate(0deg); }
+    100% { transform: translate(1px, -2px) rotate(-1deg); }
+  }
+  .shake-active {
+    animation: shake 0.5s infinite; /* 持续剧烈抖动 */
+  }
+
   dialog{
     border:none;border-radius:16px;padding:0;background:transparent;max-width:420px;width:calc(100% - 32px);
   }
@@ -481,7 +498,7 @@
 
 <!-- ==================== 警告弹窗 ==================== -->
 <dialog id="warnDialog">
-  <div class="warn-card">
+  <div class="warn-card" id="warnCard">
     <div class="warn-icon">⚠️</div>
     <div class="warn-title">来自 DOM 端的警告</div>
     <div class="warn-text" id="warnText">—</div>
@@ -544,6 +561,8 @@ let warnDialogTimer = null;
 let audioCtx = null;
 let isAppBooted = false;
 
+let vibrateInterval = null; // 循环震动句柄
+
 const processedExpiredTasks = new Set();
 
 /* ============================================================
@@ -573,7 +592,6 @@ function initLogin() {
   $("#loginUser").onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
 }
 
-// SUB端请求定位
 function requestLocation() {
   if (!navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(
@@ -582,9 +600,7 @@ function requestLocation() {
       const lng = pos.coords.longitude;
       set(ref(db, "global/sub_location"), { lat, lng, time: nowHHmm(), ts: Date.now() });
     },
-    (err) => {
-      console.log("定位失败或被拒绝：", err.message);
-    },
+    (err) => { console.log("定位失败或被拒绝：", err.message); },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
   );
 }
@@ -607,7 +623,6 @@ function initRoleUI() {
     $("#cardLocation").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
     $("#cardFocus").classList.add("hidden");
-    // DOM端心情打卡不可点击
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
   } else {
     $("#dailyForm").classList.add("hidden");
@@ -786,7 +801,6 @@ function initGlobalListeners() {
     renderConfessions(snap.val() || {});
   });
 
-  // DOM端监听SUB定位
   if (isDom) {
     onValue(globalLocationRef(), (snap) => {
       const loc = snap.val();
@@ -1387,10 +1401,11 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ============================================================
-   警告弹窗逻辑 (包含震动)
+   警告弹窗逻辑 (视觉抖动 + 循环震动)
    ============================================================ */
 function showWarningDialog(text, warnId) {
   const dialog = $("#warnDialog");
+  const card = $("#warnCard");
   const textEl = $("#warnText");
   const timerEl = $("#warnTimer");
   const ackBtn = $("#warnAck");
@@ -1399,11 +1414,21 @@ function showWarningDialog(text, warnId) {
   ackBtn.disabled = false;
   ackBtn.textContent = "我已收到主人的警告";
 
+  // 1. 视觉抖动
+  card.classList.add("shake-active");
+
+  // 2. 声音
   playWarningChime();
   
-  // 触发手机震动 (仅安卓支持)
+  // 3. 手机硬件震动（如果支持，循环触发）
   if (navigator.vibrate) {
-    navigator.vibrate([500, 200, 500, 200, 1000]); 
+    // 先测试一次
+    navigator.vibrate([500, 200, 500, 200, 1000]);
+    // 开启循环，直到点击确认
+    if (vibrateInterval) clearInterval(vibrateInterval);
+    vibrateInterval = setInterval(() => {
+      navigator.vibrate([500, 200, 500, 200, 1000]);
+    }, 3000); // 每3秒震一次
   }
 
   let remain = 59;
@@ -1424,7 +1449,9 @@ function showWarningDialog(text, warnId) {
   ackBtn.onclick = () => {
     if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
     stopWarningChime();
+    card.classList.remove("shake-active"); // 停止抖动
     if (navigator.vibrate) navigator.vibrate(0); // 停止震动
+    if (vibrateInterval) { clearInterval(vibrateInterval); vibrateInterval = null; }
     dialog.close();
     
     if (warnId) {
