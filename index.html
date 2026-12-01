@@ -254,6 +254,12 @@
 
   /* 专注模式 */
   .focus-timer-display{font-size:48px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
+
+  /* 心情与地图 */
+  .mood-btn{background:var(--panel2);font-size:24px;padding:6px 12px;border-radius:8px;border:1px solid transparent;}
+  .mood-btn.active{border-color:var(--accent);background:rgba(108,140,255,.15);}
+  .map-wrapper{width:100%;height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--border);position:relative;}
+  .map-wrapper iframe{width:100%;height:100%;border:none;}
 </style>
 </head>
 <body>
@@ -300,6 +306,19 @@
   <!-- 主体 -->
   <div class="container" id="appRoot">
     <div class="grid-main" id="mainGrid">
+
+      <!-- 心情打卡 -->
+      <div class="card" id="cardMood" style="grid-column:1/-1; flex-direction:row; align-items:center; justify-content:space-between;">
+        <div style="font-weight:700;">今日心情打卡</div>
+        <div style="display:flex; gap:10px;" id="moodButtons">
+          <button class="mood-btn" data-mood="😊" title="开心">😊</button>
+          <button class="mood-btn" data-mood="😢" title="难过">😢</button>
+          <button class="mood-btn" data-mood="😡" title="生气">😡</button>
+          <button class="mood-btn" data-mood="😪" title="疲惫">😪</button>
+          <button class="mood-btn" data-mood="🥰" title="爱你">🥰</button>
+        </div>
+        <div id="moodStatus" style="font-size:12px; color:var(--muted); font-weight:normal;"></div>
+      </div>
 
       <!-- 日常任务 -->
       <div class="card" id="cardDaily">
@@ -385,6 +404,20 @@
         </div>
       </div>
 
+      <!-- 定位追踪 (仅DOM端显示) -->
+      <div class="card hidden" id="cardLocation" style="grid-column:1/-1">
+        <div class="card-title">
+          <span>📍 SUB 端实时位置</span>
+          <span id="locTime" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+        <div id="mapContainer" class="map-wrapper">
+          <div style="display:flex;height:100%;align-items:center;justify-content:center;font-size:13px;color:var(--muted);">等待 SUB 端上传位置...</div>
+        </div>
+        <div id="mapLinkWrap" class="hidden" style="text-align:right;font-size:12px;">
+          <a id="mapLink" href="#" target="_blank" style="color:var(--accent);text-decoration:none;">在外部地图中打开 ↗</a>
+        </div>
+      </div>
+
       <!-- 每日评价 -->
       <div class="card" id="cardEval">
         <div class="card-title">
@@ -436,7 +469,7 @@
       <div class="card hidden" id="cardControl" style="grid-column:1/-1">
         <div class="card-title"><span>🛡 控制台</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn red" id="warnBtn">⚠ 发送警告</button>
+          <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动)</button>
           <button class="btn yellow" id="freezeBtn">❄ 冻结面板</button>
           <span id="freezeState" style="font-size:12px;color:var(--muted)"></span>
         </div>
@@ -504,6 +537,7 @@ try {
 let selectedDate = todayKey();
 let currentDaily = {};
 let currentAch = {};
+let currentMood = "";
 let frozen = false;
 let unsubscribeDateNodes = [];
 let warnDialogTimer = null;
@@ -513,7 +547,7 @@ let isAppBooted = false;
 const processedExpiredTasks = new Set();
 
 /* ============================================================
-   登录验证逻辑
+   登录验证 & 定位触发
    ============================================================ */
 function initLogin() {
   const tip = $("#loginRoleTip");
@@ -539,6 +573,22 @@ function initLogin() {
   $("#loginUser").onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
 }
 
+// SUB端请求定位
+function requestLocation() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      set(ref(db, "global/sub_location"), { lat, lng, time: nowHHmm(), ts: Date.now() });
+    },
+    (err) => {
+      console.log("定位失败或被拒绝：", err.message);
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
+}
+
 /* ============================================================
    UI 初始化 & 数据绑定
    ============================================================ */
@@ -554,8 +604,11 @@ function initRoleUI() {
     $("#evalEditWrap").classList.remove("hidden");
     $("#evalEditHint").classList.remove("hidden");
     $("#cardLog").classList.remove("hidden");
+    $("#cardLocation").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
     $("#cardFocus").classList.add("hidden");
+    // DOM端心情打卡不可点击
+    document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
   } else {
     $("#dailyForm").classList.add("hidden");
     $("#achForm").classList.add("hidden");
@@ -563,6 +616,7 @@ function initRoleUI() {
     $("#evalEditWrap").classList.add("hidden");
     $("#evalEditHint").classList.add("hidden");
     $("#cardLog").classList.add("hidden");
+    $("#cardLocation").classList.add("hidden");
     $("#confessionInputWrap").classList.remove("hidden");
     $("#cardFocus").classList.remove("hidden");
   }
@@ -599,10 +653,12 @@ const dateRoot = () => `dates/${selectedDate}`;
 const dailyRef = () => ref(db, `${dateRoot()}/dailyTasks`);
 const evalRef = () => ref(db, `${dateRoot()}/evaluation`);
 const logsRef = () => ref(db, `${dateRoot()}/logs`);
+const moodRef = () => ref(db, `${dateRoot()}/mood`);
 const globalAchRef = () => ref(db, `global/achievements`);
 const globalFrozenRef = () => ref(db, "global/frozen");
 const globalWarnRef = () => ref(db, "global/warning");
 const globalConfessionsRef = () => ref(db, "global/confessions");
+const globalLocationRef = () => ref(db, "global/sub_location");
 
 async function addLog(action, detail) {
   if (!db) return;
@@ -680,6 +736,11 @@ function bindDateData() {
   unsubscribeDateNodes.push(onValue(evalRef(), (snap) => {
     renderEvaluation(snap.val());
   }));
+  unsubscribeDateNodes.push(onValue(moodRef(), (snap) => {
+    currentMood = snap.val()?.mood || "";
+    renderMood();
+  }));
+  
   if (isDom) {
     unsubscribeDateNodes.push(onValue(logsRef(), (snap) => {
       renderLogs(snap.val() || {});
@@ -705,7 +766,7 @@ function initGlobalListeners() {
     applyFrozenUI();
   });
 
-  // 警告监听：已读本地缓存化
+  // 警告监听
   let lastWarnId = null;
   onValue(globalWarnRef(), (snap) => {
     const val = snap.val();
@@ -713,7 +774,7 @@ function initGlobalListeners() {
     
     let acked = [];
     try { acked = JSON.parse(localStorage.getItem('acked_warnings') || '[]'); } catch(e) {}
-    if (acked.includes(val.id)) return; // 已经确认过此警告
+    if (acked.includes(val.id)) return;
 
     if (val.id === lastWarnId) return;
     lastWarnId = val.id;
@@ -724,11 +785,41 @@ function initGlobalListeners() {
   onValue(globalConfessionsRef(), (snap) => {
     renderConfessions(snap.val() || {});
   });
+
+  // DOM端监听SUB定位
+  if (isDom) {
+    onValue(globalLocationRef(), (snap) => {
+      const loc = snap.val();
+      if (loc && loc.lat && loc.lng) {
+        renderMap(loc.lat, loc.lng, loc.time);
+      }
+    });
+  }
 }
 
 /* ============================================================
    渲染部分
    ============================================================ */
+function renderMood() {
+  document.querySelectorAll('.mood-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mood === currentMood);
+  });
+  if (currentMood) {
+    $("#moodStatus").textContent = isDom ? `SUB 端今天的心情：${currentMood}` : `你今天打卡了：${currentMood}`;
+  } else {
+    $("#moodStatus").textContent = isDom ? "SUB 端今天还没有打卡" : "点击上方表情打卡";
+  }
+}
+
+function renderMap(lat, lng, time) {
+  $("#locTime").textContent = `更新于：${time}`;
+  $("#mapContainer").innerHTML = `
+    <iframe src="https://www.openstreetmap.org/export/embed.html?bbox=${lng-0.01}%2C${lat-0.01}%2C${lng+0.01}%2C${lat+0.01}&layer=mapnik&marker=${lat}%2C${lng}" allowfullscreen></iframe>
+  `;
+  $("#mapLink").href = `https://uri.amap.com/marker?position=${lng},${lat}&name=SUB的位置`;
+  $("#mapLinkWrap").classList.remove("hidden");
+}
+
 function renderDaily() {
   const list = $("#dailyList");
   const entries = Object.entries(currentDaily).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
@@ -976,14 +1067,10 @@ function endFocus(success) {
   }
 }
 
-// 切屏检测
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && focusActive) {
     endFocus(false);
-    // 使用 setTimeout 确保 alert 阻塞行为准确
-    setTimeout(() => {
-      alert("谁让你动手机的？重新开始");
-    }, 100);
+    setTimeout(() => { alert("谁让你动手机的？重新开始"); }, 100);
   }
 });
 
@@ -1191,6 +1278,18 @@ function initSubHandlers() {
     await addLog("完成专注", `专注了 ${focusMinutes} 分钟`);
     toast("专注记录已发送给DOM端", "ok");
   };
+
+  // 心情打卡
+  document.querySelectorAll('.mood-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const m = btn.dataset.mood;
+      if (m === currentMood) return; // 已打卡相同心情
+      try {
+        await set(moodRef(), { mood: m, time: nowHHmm() });
+        toast("心情打卡成功", "ok");
+      } catch(e) { toast("打卡失败", "err"); }
+    };
+  });
 }
 
 /* ============================================================
@@ -1288,7 +1387,7 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ============================================================
-   警告弹窗逻辑
+   警告弹窗逻辑 (包含震动)
    ============================================================ */
 function showWarningDialog(text, warnId) {
   const dialog = $("#warnDialog");
@@ -1301,6 +1400,12 @@ function showWarningDialog(text, warnId) {
   ackBtn.textContent = "我已收到主人的警告";
 
   playWarningChime();
+  
+  // 触发手机震动 (仅安卓支持)
+  if (navigator.vibrate) {
+    navigator.vibrate([500, 200, 500, 200, 1000]); 
+  }
+
   let remain = 59;
   timerEl.innerHTML = `${remain}<span>s</span>`;
 
@@ -1319,9 +1424,9 @@ function showWarningDialog(text, warnId) {
   ackBtn.onclick = () => {
     if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
     stopWarningChime();
+    if (navigator.vibrate) navigator.vibrate(0); // 停止震动
     dialog.close();
     
-    // 写入本地存储已读
     if (warnId) {
       try {
         let acked = JSON.parse(localStorage.getItem('acked_warnings') || '[]');
@@ -1392,6 +1497,11 @@ function bootApp() {
   initGlobalListeners();
   startGlobalTimer();
   setSelectedDate(todayKey());
+
+  // SUB端登录后主动请求一次定位
+  if (!isDom) {
+    requestLocation();
+  }
 }
 
 initLogin();
