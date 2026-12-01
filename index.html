@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DAILY QUEST PANEL</title>
+<style>
+  :root{
+    --bg:#05070b;--txt:#c8d4e6;--dim:#5f7189;
+    --neon:#39ff9e;--cyan:#4de1ff;--orange:#ffa23a;--red:#ff3d63;--gold:#ffd257;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{min-height:100%}
+  body{
+    font-family:var(--sans);color:var(--txt);
+    background:
+      radial-gradient(900px 520px at 50% -12%, rgba(28,84,148,.38), transparent 70%),
+      radial-gradient(600px 400px at 90% 110%, rgba(120,30,70,.18), transparent 70%),
+      var(--bg);
+    display:flex;justify-content:center;padding:18px 10px 40px;
+    -webkit-font-smoothing:antialiased;
+  }
+  body.role-dom{
+    background:
+      radial-gradient(900px 520px at 50% -12%, rgba(120,30,70,.30), transparent 70%),
+      radial-gradient(600px 400px at 90% 110%, rgba(28,84,148,.18), transparent 70%),
+      var(--bg);
+  }
+
+  .panel{
+    position:relative;width:100%;max-width:440px;padding:14px 14px 16px;
+    border-radius:14px;
+    background:linear-gradient(180deg,#0d131c 0%,#070a0f 100%);
+    border:1px solid rgba(90,150,220,.18);
+    box-shadow:0 0 0 1px rgba(0,0,0,.7),0 30px 70px -25px rgba(0,140,255,.30),inset 0 1px 0 rgba(255,255,255,.05);
+    overflow:hidden;transition:border-color .3s, box-shadow .3s;
+  }
+  body.role-dom .panel{
+    border-color:rgba(255,61,99,.28);
+    box-shadow:0 0 0 1px rgba(0,0,0,.7),0 30px 70px -25px rgba(255,61,99,.35),inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .panel::before{
+    content:"";position:absolute;inset:0;
+    background-image:
+      linear-gradient(rgba(90,150,220,.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(90,150,220,.05) 1px, transparent 1px);
+    background-size:22px 22px;pointer-events:none;
+    -webkit-mask-image:radial-gradient(circle at 50% 0%,#000 0%,transparent 78%);
+    mask-image:radial-gradient(circle at 50% 0%,#000 0%,transparent 78%);
+    opacity:.75;
+  }
+  .panel > *{position:relative;z-index:1}
+
+  .topbar{display:flex;justify-content:space-between;align-items:center;
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.13em;color:var(--dim);text-transform:uppercase}
+  .topbar .day{color:var(--cyan);text-shadow:0 0 10px rgba(77,225,255,.35)}
+  .topbar .day em{color:#2f3c4e;font-style:normal}
+  .right-meta{display:flex;align-items:center;gap:6px}
+  .role-badge{
+    font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.14em;
+    padding:2px 8px;border-radius:4px;border:1px solid;white-space:nowrap;
+  }
+  .role-badge.sub{color:var(--neon);border-color:rgba(57,255,158,.45);background:rgba(57,255,158,.08);text-shadow:0 0 10px rgba(57,255,158,.4)}
+  .role-badge.dom{color:var(--red);border-color:rgba(255,61,99,.5);background:rgba(255,61,99,.1);text-shadow:0 0 10px rgba(255,61,99,.5)}
+  .net-dot{
+    width:7px;height:7px;border-radius:50%;background:#3d4a5c;
+    box-shadow:0 0 0 2px rgba(255,255,255,.05);
+    transition:background .3s;
+  }
+  .net-dot.online{background:var(--neon);box-shadow:0 0 10px rgba(57,255,158,.7)}
+  .net-dot.local{background:var(--orange);box-shadow:0 0 10px rgba(255,162,58,.6)}
+
+  .greet{margin-top:11px;font-size:15.5px;font-weight:700;letter-spacing:.02em;color:#eaf2ff;text-shadow:0 0 20px rgba(120,200,255,.25)}
+  .blink{color:var(--neon);animation:blink 1.1s steps(1) infinite;margin-left:2px}
+  @keyframes blink{50%{opacity:0}}
+  .greet-sub{margin-top:5px;font-family:var(--mono);font-size:10.5px;color:var(--dim);letter-spacing:.04em}
+
+  .ov{margin-top:12px}
+  .ov-top{display:flex;justify-content:space-between;font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;color:#54657b;text-transform:uppercase;margin-bottom:5px}
+  .ov-top .n{color:var(--neon);transition:color .3s}
+  .ov-top .n.all{color:var(--gold);text-shadow:0 0 12px rgba(255,210,87,.6)}
+
+  .bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;position:relative}
+  .bar > i{display:block;height:100%;border-radius:99px;
+    background:linear-gradient(90deg,#4de1ff,#39ff9e);
+    box-shadow:0 0 12px rgba(77,225,255,.6);
+    transition:width .45s cubic-bezier(.4,0,.2,1), background .4s}
+  .bar.slim{height:4px}
+  .bar.full > i{background:linear-gradient(90deg,#ffd257,#39ff9e);box-shadow:0 0 16px rgba(255,210,87,.7)}
+
+  .sec-h{display:flex;align-items:center;gap:7px;margin:15px 0 7px;
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--cyan);text-transform:uppercase}
+  .sec-h::before{content:"";width:2px;height:11px;background:var(--cyan);box-shadow:0 0 8px var(--cyan);border-radius:1px}
+  .sec-h .cnt{margin-left:auto;color:var(--dim);letter-spacing:.08em;transition:color .3s}
+  .sec-h .cnt.all{color:var(--gold)}
+
+  .task{display:flex;gap:9px;padding:8px 9px 8px 8px;margin-bottom:6px;border-radius:7px;
+    background:rgba(255,255,255,.022);border:1px solid rgba(120,170,230,.09);
+    border-left:2px solid rgba(255,162,58,.55);
+    cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
+    transition:background .25s, border-color .25s, transform .1s}
+  .task:hover{background:rgba(255,255,255,.045)}
+  .task:active{transform:scale(.994)}
+  .task.done{
+    border-left-color:var(--neon);
+    background:linear-gradient(90deg,rgba(57,255,158,.075),rgba(57,255,158,.012));
+    border-color:rgba(57,255,158,.16)}
+  .box{flex:0 0 15px;width:15px;height:15px;margin-top:1px;
+    border:1.5px solid rgba(140,180,230,.42);border-radius:4px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:var(--mono);font-size:9px;line-height:1;color:transparent;
+    transition:background .2s, border-color .2s}
+  .box::after{content:""}
+  .task.done .box{color:#04140c;border-color:var(--neon);background:var(--neon);
+    box-shadow:0 0 10px rgba(57,255,158,.6);animation:pop .28s ease}
+  .task.done .box::after{content:"✓"}
+  @keyframes pop{0%{transform:scale(.55)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+  .tbody{flex:1;min-width:0}
+  .tname{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;
+    color:#e2ecfa;letter-spacing:.01em;transition:color .25s}
+  .task.done .tname{color:#8fe9c0}
+  .tag{font-family:var(--mono);font-size:8px;font-weight:500;letter-spacing:.05em;
+    padding:0 3px;border-radius:3px;line-height:13px;color:var(--neon);border:1px solid rgba(57,255,158,.35)}
+  .tag.pend{color:var(--orange);border-color:rgba(255,162,58,.35)}
+  .tdesc{margin-top:3px;font-size:10.5px;line-height:1.55;color:#7d90a8}
+  .trw{margin-top:4px;display:flex;flex-wrap:wrap;gap:5px;font-family:var(--mono);font-size:9px;letter-spacing:.02em}
+  .trw .ok{color:rgba(57,255,158,.82)}
+  .trw .bad{color:rgba(255,61,99,.78)}
+  .trw .sep{color:#2f3c4e}
+
+  .chal{border-radius:9px;padding:10px 10px 9px;
+    background:linear-gradient(140deg,rgba(77,225,255,.085),rgba(255,61,99,.06));
+    border:1px solid rgba(77,225,255,.24);
+    box-shadow:inset 0 0 34px rgba(77,225,255,.055);
+    transition:border-color .3s, box-shadow .3s}
+  .chal.running{border-color:rgba(255,61,99,.42);box-shadow:inset 0 0 34px rgba(255,61,99,.1)}
+  .chal.finished{border-color:rgba(57,255,158,.4);box-shadow:inset 0 0 34px rgba(57,255,158,.1)}
+  .chal-top{display:flex;justify-content:space-between;font-family:var(--mono);font-size:8.5px;
+    letter-spacing:.16em;color:rgba(77,225,255,.85);text-transform:uppercase}
+  .chal-top .live{color:var(--dim);transition:color .3s}
+  .chal.running .chal-top .live{color:var(--red);animation:pulse 1.8s ease-in-out infinite}
+  .chal.finished .chal-top .live{color:var(--neon)}
+  @keyframes pulse{50%{opacity:.42}}
+  .chal-name{margin-top:6px;font-size:13px;font-weight:700;color:#eaf6ff;letter-spacing:.01em}
+  .chal-desc{margin-top:4px;font-size:10.5px;line-height:1.55;color:#7d90a8}
+  .cd{margin-top:9px;font-family:var(--mono);font-size:22px;font-weight:700;
+    letter-spacing:.07em;color:var(--cyan);text-shadow:0 0 20px rgba(77,225,255,.55);
+    font-variant-numeric:tabular-nums;transition:color .3s}
+  .chal.running .cd{color:var(--red);text-shadow:0 0 20px rgba(255,61,99,.6)}
+  .chal.finished .cd{color:var(--neon);text-shadow:0 0 20px rgba(57,255,158,.6)}
+  .cd small{font-size:8.5px;letter-spacing:.18em;font-weight:400;
+    color:rgba(77,225,255,.55);margin-left:7px;text-shadow:none}
+  .chal-btn{display:block;width:100%;margin-top:9px;padding:8px;border-radius:6px;
+    border:1px solid;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;
+    cursor:pointer;text-align:center;transition:all .25s;background:transparent;
+    -webkit-tap-highlight-color:transparent}
+  .chal-btn.ready{color:var(--cyan);border-color:rgba(77,225,255,.45);
+    background:rgba(77,225,255,.08);text-shadow:0 0 12px rgba(77,225,255,.4)}
+  .chal-btn.ready:hover{background:rgba(77,225,255,.16)}
+  .chal-btn.running{color:var(--red);border-color:rgba(255,61,99,.5);
+    background:rgba(255,61,99,.1);animation:pulse 1.6s ease-in-out infinite}
+  .chal-btn.running:hover{background:rgba(255,61,99,.18)}
+  .chal-btn.done{color:var(--neon);border-color:rgba(57,255,158,.4);background:rgba(57,255,158,.08)}
+  .chal-btn.done:hover{background:rgba(57,255,158,.16)}
+  .chal-meta{display:flex;justify-content:space-between;margin-top:6px;
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.07em;color:#586a80}
+
+  .pen-list{border:1px solid rgba(120,170,230,.1);border-radius:7px;overflow:hidden;background:rgba(255,255,255,.018)}
+  .pen{display:flex;align-items:center;gap:8px;padding:7px 9px;font-size:10.5px;
+    border-bottom:1px dashed rgba(120,170,230,.1);
+    cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
+    transition:background .2s}
+  .pen:hover{background:rgba(255,255,255,.04)}
+  .pen:last-child{border-bottom:0}
+  .pen .st{flex:0 0 auto;font-size:10px;line-height:1}
+  .pen .txt{flex:1;min-width:0;color:#93a6bd;line-height:1.45}
+  .pen .txt b{color:#dbe6f5;font-weight:600}
+  .lbl{flex:0 0 auto;font-family:var(--mono);font-size:8px;letter-spacing:.06em;
+    padding:1.5px 5px;border-radius:3px;border:1px solid;transition:all .25s}
+  .lbl.wait{color:var(--orange);border-color:rgba(255,162,58,.4);background:rgba(255,162,58,.09)}
+  .lbl.run{color:var(--red);border-color:rgba(255,61,99,.45);background:rgba(255,61,99,.1);animation:pulse 1.6s ease-in-out infinite}
+  .lbl.done{color:var(--neon);border-color:rgba(57,255,158,.35);background:rgba(57,255,158,.07)}
+
+  .ach{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .ai{padding:7px 8px;border-radius:7px;border:1px solid rgba(255,210,87,.3);
+    background:linear-gradient(150deg,rgba(255,210,87,.085),rgba(255,210,87,.015));
+    box-shadow:inset 0 0 20px rgba(255,210,87,.055);
+    cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:all .25s}
+  .ai:hover{transform:translateY(-1px)}
+  .ai .an{display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;
+    line-height:1.3;color:var(--gold);text-shadow:0 0 12px rgba(255,210,87,.35);
+    transition:color .25s, text-shadow .25s}
+  .ai .ad{margin-top:3px;font-size:9px;line-height:1.45;color:#7b8da3;transition:color .25s}
+  .ai.lock{border-color:rgba(120,170,230,.12);background:rgba(255,255,255,.02);box-shadow:none}
+  .ai.lock .an{color:#4d5c70;text-shadow:none}
+  .ai.lock .ad{color:#3b4757}
+
+  .dom-tools{margin-top:12px;display:none;gap:6px}
+  .dom-tools.show{display:flex}
+  .dom-tools button{flex:1;padding:7px;border-radius:6px;
+    border:1px dashed rgba(255,61,99,.35);background:rgba(255,61,99,.06);
+    color:rgba(255,150,170,.9);font-family:var(--mono);font-size:10px;
+    letter-spacing:.1em;cursor:pointer;transition:background .2s}
+  .dom-tools button:hover{background:rgba(255,61,99,.14)}
+
+  .sync-hint{margin-top:10px;text-align:center;font-family:var(--mono);
+    font-size:8.5px;letter-spacing:.1em;color:#3d4a5c;line-height:1.7}
+  .sync-hint b{color:var(--orange)}
+</style>
+</head>
+<body>
+
+<div class="panel">
+
+  <div class="topbar">
+    <span class="day">DAY&nbsp;14 <em>·</em> 2026.12.01 TUE</span>
+    <span class="right-meta">
+      <span class="net-dot" id="netDot" title="同步状态"></span>
+      <span class="role-badge" id="roleBadge">SUB</span>
+    </span>
+  </div>
+
+  <div class="greet">今天也要做个乖孩子。<span class="blink">_</span></div>
+  <div class="greet-sub">—— 睁眼。下床。低头。别让我说第二遍。</div>
+
+  <div class="ov">
+    <div class="ov-top"><span>今日完成度</span><span class="n" id="ovNum">1 / 6</span></div>
+    <div class="bar slim" id="ovBar"><i style="width:17%"></i></div>
+  </div>
+
+  <div class="sec-h"><span>每日必做任务</span><span class="cnt" id="dailyCnt">DAILY · 1/6</span></div>
+
+  <div class="task done">
+    <div class="box"></div>
+    <div class="tbody">
+      <div class="tname">晨间静默仪式 <span class="tag">+10</span></div>
+      <div class="tdesc">睁眼后立刻下床静立三分钟，双手背在身后，不得调整姿势。</div>
+      <div class="trw"><span class="ok">完成 +10 服从点</span><span class="sep">/</span><span class="bad">超时 加罚寸止 ×1</span></div>
+    </div>
+  </div>
+  <div class="task">
+    <div class="box"></div>
+    <div class="tbody">
+      <div class="tname">着装指令核对</div>
+      <div class="tdesc">按前夜指定着装出门，出门前与归家后各拍一张全身照汇报。</div>
+      <div class="trw"><span class="ok">完成 +8 服从点</span><span class="sep">/</span><span class="bad">未执行 次日由我指定着装</span></div>
+    </div>
+  </div>
+  <div class="task">
+    <div class="box"></div>
+    <div class="tbody">
+      <div class="tname">信物携带与出示</div>
+      <div class="tdesc">随身携带指定信物，至少主动取出一次并汇报位置，归家后放回固定位置。</div>
+      <div class="trw"><span class="ok">完成 +7 服从点</span><span class="sep">/</span><span class="bad">遗忘 晚间罚站 15 分钟</span></div>
+    </div>
+  </div>
+  <div class="task">
+    <div class="box"></div>
+    <div class="tbody">
+      <div class="tname">姿态维持 · 双膝分开</div>
+      <div class="tdesc">坐姿时双膝始终保持分开，每两小时自查一次并标记。</div>
+      <div class="trw"><span class="ok">完成 +6 服从点</span><span class="sep">/</span><span class="bad">违规 当夜膝部束缚 30 分钟</span></div>
+    </div>
+  </div>
+  <div class="task">
+    <div class="box"></div>
+    <div class="tbody">
+      <div class="tname">睡前跪姿反省</div>
+      <div class="tdesc">睡前双膝跪地静默 5 分钟，口述一句当日反省，不得敷衍。</div>
+      <div class="trw"><span class="ok">完成 +10 服从点</span><span class="sep">/</span><span class="bad">未做 加罚跪姿 10 分钟</span></div>
+    </div>
+  </div>
+  <div class="task">
+    <div class="box"></div>
+    <div class="tbody">
+      <div class="tname">三报平安 <span class="tag pend">12 / 18 / 22</span></div>
+      <div class="tdesc">三个时间点各汇报一次状态，不得超时、不得简写。</div>
+      <div class="trw"><span class="ok">完成 +12 服从点</span><span class="sep">/</span><span class="bad">漏报 追加一次边缘控制</span></div>
+    </div>
+  </div>
+
+  <div class="sec-h"><span>限时挑战</span><span class="cnt">TIMED</span></div>
+
+  <div class="chal" id="chal">
+    <div class="chal-top"><span>CHALLENGE · 30 MIN</span><span class="live" id="chalState">● READY</span></div>
+    <div class="chal-name">跪姿静默 · 三十分钟</div>
+    <div class="chal-desc">双膝跪地、背部挺直、双手置于膝上。点击开始后不得移动，中途中断即判定重置。</div>
+    <div class="cd" id="cd">30:00<small>待开始</small></div>
+    <div class="bar"><i id="cdfill" style="width:0%"></i></div>
+    <div class="chal-meta"><span>限时 30 分钟</span><span id="chalPct">进度 0%</span><span>专注模式</span></div>
+    <button class="chal-btn ready" id="chalBtn">▶ 开始挑战</button>
+  </div>
+
+  <div class="sec-h"><span>惩罚队列</span><span class="cnt">点击切换状态</span></div>
+
+  <div class="pen-list">
+    <div class="pen" data-state="0">
+      <span class="st">⏳</span>
+      <span class="txt">昨日 22:00 汇报<b>漏报 ×1</b> — 罚站 15 分钟</span>
+      <span class="lbl wait">等待执行</span>
+    </div>
+    <div class="pen" data-state="1">
+      <span class="st">🔴</span>
+      <span class="txt">姿态自查<b>遗漏 ×2</b> — 膝部束缚 30 分钟</span>
+      <span class="lbl run">执行中</span>
+    </div>
+    <div class="pen" data-state="2">
+      <span class="st">✅</span>
+      <span class="txt">昨日晨间静默<b>超时 12 秒</b> — 加罚寸止 ×1</span>
+      <span class="lbl done">已结算</span>
+    </div>
+  </div>
+
+  <div class="sec-h"><span>成就徽章</span><span class="cnt" id="achCnt">3 / 10</span></div>
+
+  <div class="ach">
+    <div class="ai"><div class="an"><span class="ic">🏅</span> 全勤的第三日</div><div class="ad">连续 3 天任务全清</div></div>
+    <div class="ai"><div class="an"><span class="ic">🏅</span> 静默的钟摆</div><div class="ad">单次静立 ≥ 10 分钟</div></div>
+    <div class="ai"><div class="an"><span class="ic">🏅</span> 无声之喉</div><div class="ad">深喉训练 5 次无呕反</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 七日之约</div><div class="ad">连续 7 天任务不断</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 边缘行者</div><div class="ad">单次边缘耐受 ≥ 30 分钟</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 晨光的信徒</div><div class="ad">连续 5 天准时起床</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 无言的信物</div><div class="ad">佩戴指定信物满 24 小时</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 忍耐的刻度</div><div class="ad">单次憋尿控制 ≥ 4 小时</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 自律的锁链</div><div class="ad">一周内零违规记录</div></div>
+    <div class="ai lock"><div class="an"><span class="ic">🔒</span> 深夜的汇报</div><div class="ad">连续 3 天 22:00 准时报备</div></div>
+  </div>
+
+  <div class="dom-tools" id="domTools">
+    <button id="resetAll">↺ 重置今日全部状态</button>
+  </div>
+
+  <div class="sync-hint" id="syncHint">SYNC · 正在初始化…</div>
+
+</div>
+
+<!-- Firebase SDK（通过 jsDelivr，国内一般可访问） -->
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.7.0/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.7.0/firebase-database-compat.js"></script>
+
+<script>
+(function () {
+
+  /* ============================================================
+     ★ 只需要改这一行 ★
+     把下面的空字符串换成你的 Firebase Realtime Database 地址，
+     形如： "https://xxxxx-default-rtdb.firebaseio.com"
+     留空 = 仅本地模式（同浏览器多标签同步）
+     ============================================================ */
+  var FIREBASE_URL = "";
+
+  var KEY = 'dq.panel.v2';
+  var ROLE = (new URLSearchParams(location.search).get('role') === 'dom') ? 'dom' : 'sub';
+
+  var roleBadge = document.getElementById('roleBadge');
+  roleBadge.textContent = ROLE.toUpperCase();
+  roleBadge.className = 'role-badge ' + ROLE;
+  document.body.classList.add('role-' + ROLE);
+  if (ROLE === 'dom') document.getElementById('domTools').classList.add('show');
+
+  var netDot   = document.getElementById('netDot');
+  var syncHint = document.getElementById('syncHint');
+
+  var tasks    = Array.prototype.slice.call(document.querySelectorAll('.task'));
+  var pens     = Array.prototype.slice.call(document.querySelectorAll('.pen'));
+  var badges   = Array.prototype.slice.call(document.querySelectorAll('.ai'));
+  var ovNum    = document.getElementById('ovNum');
+  var ovBar    = document.getElementById('ovBar');
+  var ovFill   = ovBar.querySelector('i');
+  var dailyCnt = document.getElementById('dailyCnt');
+  var achCnt   = document.getElementById('achCnt');
+  var chal     = document.getElementById('chal');
+  var chalBtn  = document.getElementById('chalBtn');
+  var chalState= document.getElementById('chalState');
+  var cdEl     = document.getElementById('cd');
+  var cdFill   = document.getElementById('cdfill');
+  var chalPct  = document.getElementById('chalPct');
+
+  var TOTAL = 30 * 60;
+  var PEN_STATES = [
+    { icon: '⏳', label: '等待执行', cls: 'wait' },
+    { icon: '🔴', label: '执行中',   cls: 'run'  },
+    { icon: '✅', label: '已结算',   cls: 'done' }
+  ];
+  var chalLocal = { state: 'ready', start: 0 };
+  var applying  = false;
+
+  /* ============ 渲染 ============ */
+  function refreshTasks() {
+    var done = tasks.filter(function (t) { return t.classList.contains('done'); }).length;
+    ovNum.textContent = done + ' / ' + tasks.length;
+    dailyCnt.textContent = 'DAILY · ' + done + '/' + tasks.length;
+    ovFill.style.width = (done / tasks.length * 100) + '%';
+    var all = done === tasks.length;
+    ovBar.classList.toggle('full', all);
+    ovNum.classList.toggle('all', all);
+    dailyCnt.classList.toggle('all', all);
+  }
+
+  function refreshAch() {
+    var unlocked = badges.filter(function (b) { return !b.classList.contains('lock'); }).length;
+    achCnt.textContent = unlocked + ' / ' + badges.length;
+    achCnt.classList.toggle('all', unlocked === badges.length);
+  }
+
+  function renderPen(p) {
+    var idx = parseInt(p.dataset.state || '0', 10);
+    var s = PEN_STATES[idx];
+    p.querySelector('.st').textContent = s.icon;
+    var lbl = p.querySelector('.lbl');
+    lbl.textContent = s.label;
+    lbl.className = 'lbl ' + s.cls;
+  }
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmt(sec) { return pad(Math.floor(sec / 60)) + ':' + pad(sec % 60); }
+
+  function chalRemain() {
+    if (chalLocal.state === 'running') {
+      return Math.max(0, TOTAL - Math.floor((Date.now() - chalLocal.start) / 1000));
+    }
+    if (chalLocal.state === 'finished') return 0;
+    return TOTAL;
+  }
+
+  function renderChal() {
+    var left = chalRemain();
+    var pct = ((TOTAL - left) / TOTAL) * 100;
+    if (chalLocal.state === 'ready') {
+      cdEl.innerHTML = fmt(TOTAL) + '<small>待开始</small>';
+      cdFill.style.width = '0%';
+      chalPct.textContent = '进度 0%';
+      chalState.textContent = '● READY';
+      chalBtn.textContent = '▶ 开始挑战';
+      chalBtn.className = 'chal-btn ready';
+      chal.className = 'chal';
+    } else if (chalLocal.state === 'running') {
+      cdEl.innerHTML = fmt(left) + '<small>剩余</small>';
+      cdFill.style.width = pct.toFixed(1) + '%';
+      chalPct.textContent = '进度 ' + Math.round(pct) + '%';
+      chalState.textContent = '● RUNNING';
+      chalBtn.textContent = '■ 中断并重置';
+      chalBtn.className = 'chal-btn running';
+      chal.className = 'chal running';
+    } else {
+      cdEl.innerHTML = '00:00<small>已完成</small>';
+      cdFill.style.width = '100%';
+      chalPct.textContent = '进度 100%';
+      chalState.textContent = '● COMPLETE';
+      chalBtn.textContent = '✓ 挑战完成 · 点击重置';
+      chalBtn.className = 'chal-btn done';
+      chal.className = 'chal finished';
+    }
+  }
+
+  /* ============ 状态收集 / 应用 ============ */
+  function collect() {
+    return {
+      tasks: tasks.map(function (t) { return t.classList.contains('done'); }),
+      chal: { state: chalLocal.state, start: chalLocal.start },
+      pens: pens.map(function (p) { return p.dataset.state || '0'; }),
+      badges: badges.map(function (b) { return !b.classList.contains('lock'); }),
+      ts: Date.now()
+    };
+  }
+
+  function apply(s) {
+    if (!s || applying) return;
+    applying = true;
+
+    tasks.forEach(function (t, i) {
+      t.classList.toggle('done', !!(s.tasks && s.tasks[i]));
+    });
+    refreshTasks();
+
+    if (s.chal && (s.chal.state !== chalLocal.state || s.chal.start !== chalLocal.start)) {
+      chalLocal = { state: s.chal.state, start: s.chal.start || 0 };
+      if (chalLocal.state === 'running' && chalRemain() <= 0) {
+        chalLocal.state = 'finished';
+      }
+      renderChal();
+    }
+
+    pens.forEach(function (p, i) {
+      p.dataset.state = (s.pens && s.pens[i]) || '0';
+      renderPen(p);
+    });
+
+    badges.forEach(function (b, i) {
+      var locked = !(s.badges && s.badges[i]);
+      b.classList.toggle('lock', locked);
+      b.querySelector('.ic').textContent = locked ? '🔒' : '🏅';
+    });
+    refreshAch();
+
+    applying = false;
+  }
+
+  /* ============ 同步层 ============ */
+  var cloudRef = null;
+  var cloudOn  = false;
+
+  if (FIREBASE_URL && typeof firebase !== 'undefined') {
+    try {
+      firebase.initializeApp({ databaseURL: FIREBASE_URL });
+      cloudRef = firebase.database().ref('dq/panel');
+      cloudOn  = true;
+      netDot.classList.add('online');
+      syncHint.innerHTML = 'SYNC · 云端已连接 · <span style="color:var(--neon)">跨设备实时</span>';
+    } catch (e) {
+      cloudOn = false;
+    }
+  }
+
+  if (!cloudOn) {
+    netDot.classList.add('local');
+    syncHint.innerHTML = 'SYNC · <b>本地模式</b>（同浏览器多标签）· 配置 FIREBASE_URL 后升级为跨设备';
+  }
+
+  function save() {
+    var s = collect();
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+    if (cloudOn && cloudRef) {
+      cloudRef.set(s).catch(function () {
+        netDot.classList.remove('online');
+      });
+    }
+  }
+
+  /* 云端监听：任何一端写入，另一端实时应用 */
+  if (cloudOn && cloudRef) {
+    cloudRef.on('value', function (snap) {
+      var s = snap.val();
+      if (!s) {
+        // 云端为空：把本端默认状态推上去
+        save();
+        return;
+      }
+      apply(s);
+      netDot.classList.add('online');
+    });
+  }
+
+  /* 本地多标签监听（本地模式时生效） */
+  window.addEventListener('storage', function (e) {
+    if (e.key === KEY && e.newValue && !cloudOn) {
+      try { apply(JSON.parse(e.newValue)); } catch (err) {}
+    }
+  });
+
+  /* ============ 交互 ============ */
+  tasks.forEach(function (t) {
+    t.addEventListener('click', function () {
+      t.classList.toggle('done');
+      refreshTasks();
+      save();
+    });
+  });
+
+  chalBtn.addEventListener('click', function () {
+    if (chalLocal.state === 'ready') {
+      chalLocal = { state: 'running', start: Date.now() };
+    } else {
+      chalLocal = { state: 'ready', start: 0 };
+    }
+    renderChal();
+    save();
+  });
+
+  setInterval(function () {
+    if (chalLocal.state === 'running') {
+      if (chalRemain() <= 0) {
+        chalLocal.state = 'finished';
+        renderChal();
+        save();
+      } else {
+        renderChal();
+      }
+    }
+  }, 1000);
+
+  pens.forEach(function (p) {
+    p.addEventListener('click', function () {
+      var idx = (parseInt(p.dataset.state || '0', 10) + 1) % PEN_STATES.length;
+      p.dataset.state = idx;
+      renderPen(p);
+      save();
+    });
+  });
+
+  badges.forEach(function (b) {
+    b.addEventListener('click', function () {
+      b.classList.toggle('lock');
+      b.querySelector('.ic').textContent = b.classList.contains('lock') ? '🔒' : '🏅';
+      refreshAch();
+      save();
+    });
+  });
+
+  var resetBtn = document.getElementById('resetAll');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', function () {
+      if (!confirm('确定重置今日全部状态？')) return;
+      tasks.forEach(function (t) { t.classList.remove('done'); });
+      pens.forEach(function (p) { p.dataset.state = '0'; renderPen(p); });
+      badges.forEach(function (b, i) {
+        var defaultLocked = i >= 3;
+        b.classList.toggle('lock', defaultLocked);
+        b.querySelector('.ic').textContent = defaultLocked ? '🔒' : '🏅';
+      });
+      chalLocal = { state: 'ready', start: 0 };
+      refreshTasks();
+      refreshAch();
+      renderChal();
+      save();
+    });
+  }
+
+  /* ============ 初始化 ============ */
+  (function init() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (saved) {
+      apply(saved);
+    } else {
+      refreshTasks();
+      refreshAch();
+      pens.forEach(renderPen);
+      renderChal();
+    }
+    // 云端首次拉取由 on('value') 触发，无需额外操作
+  })();
+
+})();
+</script>
+
+</body>
+</html>
