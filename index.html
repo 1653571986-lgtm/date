@@ -252,7 +252,7 @@
   .warn-title{font-size:17px;font-weight:800;color:#fca5a5}
   .warn-text{font-size:14px;line-height:1.7;color:var(--text);white-space:pre-wrap;word-break:break-word}
   
-  /* DOM端发送警告弹窗专用 */
+  /* 弹窗通用 */
   .dom-warn-box {
     background:#1c1f2a;border:1px solid var(--border);border-radius:16px;
     padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;
@@ -287,6 +287,22 @@
   .img-preview { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 5px; object-fit: contain; border: 1px solid var(--border); }
   .file-input-wrap { position: relative; overflow: hidden; display: inline-block; width: 100%; }
   .file-input-wrap input[type=file] { font-size: 100px; position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; }
+
+  /* 商城样式 */
+  .store-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
+  }
+  .store-item {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .store-item-name { font-weight: 700; font-size: 14px; color: var(--text); }
+  .store-item-desc { font-size: 12px; color: var(--muted); flex: 1; }
+  .store-item-cost { font-size: 13px; font-weight: 700; color: var(--yellow); }
+  .store-order {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 4px;
+  }
 
   /* Toast */
   .toast-container{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
@@ -448,6 +464,22 @@
         <div id="achList" style="display:flex;flex-direction:column;gap:9px"></div>
       </div>
 
+      <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
+      <div class="card hidden" id="cardSubStore" style="grid-column:1/-1;">
+        <div class="card-title">
+          <span>🏪 积分商城</span>
+        </div>
+        <div id="subStoreItems" class="store-grid">
+          <div class="empty" style="grid-column:1/-1;">暂无商品上架</div>
+        </div>
+        <div style="margin-top:10px;">
+          <div style="font-size:13px;font-weight:700;margin-bottom:8px;color:var(--muted);">我的兑换记录</div>
+          <div id="subStoreOrders" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;">
+            <div class="empty" style="padding:10px;">暂无记录</div>
+          </div>
+        </div>
+      </div>
+
       <!-- 专注模式 (仅SUB端显示) -->
       <div class="card hidden" id="cardFocus" style="grid-column:1/-1">
         <div class="card-title">
@@ -536,6 +568,7 @@
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动/打字/扣分)</button>
           <button class="btn yellow" id="freezeBtn">❄ 冻结面板</button>
+          <button class="btn" id="manageStoreBtn">🏪 管理商城</button>
           <button class="btn ghost" id="cleanPhotosBtn" title="只清理历史任务中的图片，保留文字和积分">🧹 清理历史凭证 (保留文字)</button>
           <button class="btn ghost" id="cleanOldDataBtn" title="清理30天前的所有记录">🗑 清理30天前数据</button>
           <span id="freezeState" style="font-size:12px;color:var(--muted)"></span>
@@ -616,6 +649,44 @@
   </div>
 </dialog>
 
+<!-- ==================== DOM端管理商城弹窗 ==================== -->
+<dialog id="domStoreDialog" style="max-width: 700px;">
+  <div class="dom-warn-box" style="width: 100%;">
+    <div class="warn-title" style="color:var(--accent);">🏪 商城管理后台</div>
+    
+    <!-- 添加商品 -->
+    <div style="background:var(--panel2); padding:12px; border-radius:10px; border:1px solid var(--border);">
+      <div style="font-weight:700; font-size:13px; margin-bottom:8px;">上架新商品</div>
+      <div class="row-2" style="margin-bottom:8px;">
+        <div class="field"><label>商品名称</label><input id="sItemName" placeholder="例如：免死金牌"></div>
+        <div class="field"><label>所需积分</label><input id="sItemCost" type="number" min="1" value="50"></div>
+      </div>
+      <div class="field" style="margin-bottom:8px;"><label>商品描述</label><input id="sItemDesc" placeholder="描述该商品的用途"></div>
+      <button class="btn" id="sAddItemBtn" style="width:100%;">确认上架</button>
+    </div>
+
+    <!-- 商品列表 -->
+    <div style="margin-top:10px;">
+      <div style="font-weight:700; font-size:13px; margin-bottom:8px;">当前在售商品</div>
+      <div id="domStoreItemList" style="display:flex; flex-direction:column; gap:8px; max-height:150px; overflow-y:auto; padding-right:4px;">
+        <div class="empty" style="padding:10px;">暂无商品</div>
+      </div>
+    </div>
+
+    <!-- 订单审核 -->
+    <div style="margin-top:10px;">
+      <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--yellow);">待审核订单</div>
+      <div id="domStoreOrderList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
+        <div class="empty" style="padding:10px;">暂无待审核订单</div>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+      <button class="btn ghost" id="domStoreClose">关闭</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Toast -->
 <div class="toast-container" id="toastContainer"></div>
 
@@ -674,9 +745,13 @@ let vibrateInterval = null;
 let subHeartbeatInterval = null;
 const processedExpiredTasks = new Set();
 
-let currentApplyType = ""; // 'daily' 或 'ach'
+let currentApplyType = "";
 let currentApplyId = "";
 let currentBase64Image = "";
+
+let currentScore = 0;
+let storeItems = {};
+let storeOrders = {};
 
 /* ============================================================
    登录验证 & 定位 & 状态
@@ -770,6 +845,7 @@ function initRoleUI() {
     $("#subStatusIndicator").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
     $("#cardFocus").classList.add("hidden");
+    $("#cardSubStore").classList.add("hidden"); // DOM端不显示商城购物界面
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
   } else {
     $("#dailyForm").classList.add("hidden");
@@ -781,6 +857,7 @@ function initRoleUI() {
     $("#cardLocation").classList.add("hidden");
     $("#confessionInputWrap").classList.remove("hidden");
     $("#cardFocus").classList.remove("hidden");
+    $("#cardSubStore").classList.remove("hidden"); // SUB端显示商城
   }
 }
 
@@ -823,6 +900,8 @@ const globalWarnRef = () => ref(db, "global/warning");
 const globalConfessionsRef = () => ref(db, "global/confessions");
 const globalLocationRef = () => ref(db, "global/sub_location");
 const globalStatusRef = () => ref(db, "global/sub_status");
+const storeItemsRef = () => ref(db, "global/store/items");
+const storeOrdersRef = () => ref(db, "global/store/orders");
 
 async function addLog(action, detail) {
   if (!db) return;
@@ -900,7 +979,9 @@ function bindDateData() {
 
 function initGlobalListeners() {
   onValue(globalScoreRef(), (snap) => {
-    $("#totalScore").textContent = snap.val() || 0;
+    currentScore = snap.val() || 0;
+    $("#totalScore").textContent = currentScore;
+    if (!isDom) renderSubStore(); // 分数变动刷新商城按钮状态
   });
 
   onValue(globalAchRef(), (snap) => {
@@ -930,6 +1011,20 @@ function initGlobalListeners() {
 
   onValue(globalConfessionsRef(), (snap) => {
     renderConfessions(snap.val() || {});
+  });
+
+  // 监听商城商品
+  onValue(storeItemsRef(), (snap) => {
+    storeItems = snap.val() || {};
+    if (isDom) renderDomStoreItems();
+    else renderSubStore();
+  });
+
+  // 监听商城订单
+  onValue(storeOrdersRef(), (snap) => {
+    storeOrders = snap.val() || {};
+    if (isDom) renderDomStoreOrders();
+    else renderSubStoreOrders();
   });
 
   if (isDom) {
@@ -965,7 +1060,7 @@ function initGlobalListeners() {
 }
 
 /* ============================================================
-   渲染部分
+   渲染部分 (通用)
    ============================================================ */
 function renderMood() {
   document.querySelectorAll('.mood-btn').forEach(btn => {
@@ -1189,6 +1284,106 @@ function renderConfessions(data) {
   list.scrollTop = list.scrollHeight;
 }
 
+/* ============================================================
+   商城渲染逻辑
+   ============================================================ */
+function renderDomStoreItems() {
+  const list = $("#domStoreItemList");
+  const entries = Object.entries(storeItems).sort((a, b) => b[1].createdAt - a[1].createdAt);
+  if (!entries.length) {
+    list.innerHTML = `<div class="empty" style="padding:10px;">暂无商品</div>`;
+    return;
+  }
+  list.innerHTML = entries.map(([id, item]) => `
+    <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:8px 10px; border-radius:8px;">
+      <div>
+        <div style="font-weight:700; font-size:13px;">${escapeHtml(item.name)}</div>
+        <div style="font-size:11px; color:var(--muted);">${escapeHtml(item.desc || "无描述")} · ${item.cost}分</div>
+      </div>
+      <button class="btn sm red" data-act="del-store-item" data-id="${id}">下架</button>
+    </div>
+  `).join("");
+}
+
+function renderDomStoreOrders() {
+  const list = $("#domStoreOrderList");
+  const pendingOrders = Object.entries(storeOrders)
+    .filter(([, o]) => o.status === 'pending')
+    .sort((a, b) => b[1].ts - a[1].ts);
+
+  if (!pendingOrders.length) {
+    list.innerHTML = `<div class="empty" style="padding:10px;">暂无待审核订单</div>`;
+    return;
+  }
+  list.innerHTML = pendingOrders.map(([id, o]) => `
+    <div style="background:var(--panel); padding:10px; border-radius:8px; border-left:3px solid var(--yellow);">
+      <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+        <div style="font-weight:700; font-size:13px;">${escapeHtml(o.itemName)} <span style="color:var(--yellow);">-${o.cost}分</span></div>
+        <div style="font-size:11px; color:var(--muted);">${o.time}</div>
+      </div>
+      ${o.text ? `<div style="font-size:12px; color:var(--muted); margin-bottom:8px;">留言：${escapeHtml(o.text)}</div>` : ""}
+      <div style="display:flex; gap:8px;">
+        <button class="btn sm green" data-act="approve-order" data-id="${id}">同意发货</button>
+        <button class="btn sm red" data-act="reject-order" data-id="${id}">拒绝</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function renderSubStore() {
+  const list = $("#subStoreItems");
+  const entries = Object.entries(storeItems).sort((a, b) => a[1].cost - b[1].cost);
+  if (!entries.length) {
+    list.innerHTML = `<div class="empty" style="grid-column:1/-1;">暂无商品上架</div>`;
+    return;
+  }
+
+  list.innerHTML = entries.map(([id, item]) => {
+    const canAfford = currentScore >= item.cost;
+    return `
+      <div class="store-item">
+        <div class="store-item-name">${escapeHtml(item.name)}</div>
+        <div class="store-item-desc">${escapeHtml(item.desc || "暂无描述")}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+          <div class="store-item-cost">${item.cost} 积分</div>
+          <button class="btn sm ${canAfford ? '' : 'ghost'}" data-act="buy-item" data-id="${id}" ${canAfford ? '' : 'disabled'}>
+            ${canAfford ? '立即兑换' : `还差 ${item.cost - currentScore} 分`}
+          </button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderSubStoreOrders() {
+  const list = $("#subStoreOrders");
+  const myOrders = Object.entries(storeOrders)
+    .filter(([, o]) => o.role === 'sub') // 所有订单都是sub买的
+    .sort((a, b) => b[1].ts - a[1].ts);
+
+  if (!myOrders.length) {
+    list.innerHTML = `<div class="empty" style="padding:10px;">暂无记录</div>`;
+    return;
+  }
+
+  list.innerHTML = myOrders.map(([id, o]) => {
+    let statusHtml = "";
+    if (o.status === 'pending') statusHtml = `<span class="tag pending">待审核</span>`;
+    if (o.status === 'approved') statusHtml = `<span class="tag approved">已发货</span>`;
+    if (o.status === 'rejected') statusHtml = `<span class="tag rejected">已拒绝</span>`;
+
+    return `
+      <div class="store-order">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div><b>${escapeHtml(o.itemName)}</b> <span style="color:var(--yellow);font-size:11px;">(-${o.cost}分)</span></div>
+          ${statusHtml}
+        </div>
+        <div style="color:var(--muted); font-size:11px;">${o.time} · 状态已同步</div>
+      </div>
+    `;
+  }).join("");
+}
+
 function renderAll() {
   renderDaily();
   renderAchievements();
@@ -1388,7 +1583,7 @@ function initDomHandlers() {
     } catch(e) { toast("清除失败", "err"); }
   };
 
-  // 数据清理：只清理图片，保留文字
+  // 数据清理
   $("#cleanPhotosBtn").onclick = async () => {
     if (!confirm("确定要清理所有历史任务中的图片凭证吗？\n（图片占用极大，清理后文字记录和总分不受影响）")) return;
     toast("正在清理，请稍候...", "ok");
@@ -1399,7 +1594,6 @@ function initDomHandlers() {
       const updates = {};
       
       Object.keys(datesData).forEach(dateKey => {
-        // 1. 清理日常任务的图片
         const tasks = datesData[dateKey].dailyTasks || {};
         Object.keys(tasks).forEach(taskId => {
           if (tasks[taskId].submission && tasks[taskId].submission.image) {
@@ -1407,11 +1601,8 @@ function initDomHandlers() {
             count++;
           }
         });
-        // 2. 清理成就的图片 (成就按日期存在 submissions 里)
-        const achs = datesData[dateKey].achievements || {}; // 注意：旧的代码结构，现在成就全局存储，这里用 global 遍历
       });
       
-      // 清理全局成就的图片
       const achSnap = await get(ref(db, 'global/achievements'));
       const achData = achSnap.val() || {};
       Object.keys(achData).forEach(achId => {
@@ -1501,12 +1692,36 @@ function initDomHandlers() {
       toast(frozen ? "已解除冻结" : "已冻结", "ok");
     } catch (e) { toast("操作失败", "err"); }
   };
+
+  // 管理商城
+  $("#manageStoreBtn").onclick = () => {
+    $("#sItemName").value = "";
+    $("#sItemCost").value = "50";
+    $("#sItemDesc").value = "";
+    $("#domStoreDialog").showModal();
+  };
+  $("#domStoreClose").onclick = () => $("#domStoreDialog").close();
+
+  $("#sAddItemBtn").onclick = async () => {
+    const name = $("#sItemName").value.trim();
+    const cost = Number($("#sItemCost").value);
+    const desc = $("#sItemDesc").value.trim();
+    if (!name) return toast("请填写商品名称", "err");
+    if (isNaN(cost) || cost <= 0) return toast("积分必须大于0", "err");
+
+    try {
+      await set(push(storeItemsRef()), { name, cost, desc, createdAt: Date.now() });
+      await addLog("上架商品", `${name} (${cost}分)`);
+      $("#sItemName").value = "";
+      $("#sItemDesc").value = "";
+      toast("商品已上架", "ok");
+    } catch(e) { toast("上架失败", "err"); }
+  };
 }
 
 /* ============================================================
    SUB 端功能
    ============================================================ */
-// 打开申请弹窗
 function openSubApplyDialog(type, id) {
   if (frozen) return toast("面板已冻结", "err");
   currentApplyType = type;
@@ -1522,7 +1737,6 @@ function openSubApplyDialog(type, id) {
   $("#subApplyDialog").showModal();
 }
 
-// 提交申请
 async function submitSubApply() {
   const text = $("#subApplyText").value.trim();
   if (!text) return toast("请填写申请说明", "err");
@@ -1556,7 +1770,6 @@ async function submitSubApply() {
   } catch (e) { toast("提交失败: " + e.message, "err"); }
 }
 
-// 压缩图片
 function compressImage(file, maxWidth = 600, quality = 0.6) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -1598,7 +1811,6 @@ function initSubHandlers() {
     } catch(e) { toast("发送失败", "err"); }
   };
 
-  // 图片选择与预览
   $("#subApplyImg").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -1629,7 +1841,6 @@ function initSubHandlers() {
     toast("专注记录已发送给DOM端", "ok");
   };
 
-  // 心情打卡
   document.querySelectorAll('.mood-btn').forEach(btn => {
     btn.onclick = async () => {
       const m = btn.dataset.mood;
@@ -1684,9 +1895,33 @@ document.addEventListener("click", async (e) => {
   const act = btn.dataset.act;
   const id = btn.dataset.id;
 
+  // SUB端
   if (act === "apply-daily" || act === "reapply-daily") return openSubApplyDialog("daily", id);
   if (act === "apply-ach" || act === "reapply-ach") return openSubApplyDialog("ach", id);
+  if (act === "buy-item") {
+    const item = storeItems[id];
+    if (!item) return toast("商品不存在", "err");
+    if (currentScore < item.cost) return toast("积分不足", "err");
+    const text = prompt(`确认兑换【${item.name}】吗？\n将消耗 ${item.cost} 积分。\n\n附言（选填）：`);
+    if (text === null) return; // 取消
+    try {
+      await set(push(storeOrdersRef()), {
+        itemId: id,
+        itemName: item.name,
+        cost: item.cost,
+        text: text.trim(),
+        status: 'pending',
+        time: nowHHmm(),
+        ts: Date.now(),
+        role: 'sub'
+      });
+      await addLog("申请兑换商品", item.name);
+      toast("兑换申请已提交，等待审核", "ok");
+    } catch(err) { toast("兑换失败", "err"); }
+    return;
+  }
 
+  // DOM端
   if (act === "approve-daily") return domReview("daily", id, "approve");
   if (act === "fail-daily") return domReview("daily", id, "fail");
   if (act === "approve-ach") return domReview("ach", id, "approve");
@@ -1710,6 +1945,35 @@ document.addEventListener("click", async (e) => {
     if (!confirm("确定要删除这条告白留言吗？")) return;
     await remove(ref(db, `global/confessions/${id}`));
     toast("已删除", "ok");
+    return;
+  }
+
+  // DOM 商城管理
+  if (act === "del-store-item") {
+    if (!confirm("确定要下架该商品吗？SUB端将无法再看到并兑换。")) return;
+    await remove(ref(db, `global/store/items/${id}`));
+    await addLog("下架商品", storeItems[id]?.name || "");
+    toast("已下架", "ok");
+    return;
+  }
+  if (act === "approve-order") {
+    const order = storeOrders[id];
+    if (!order || order.status !== 'pending') return;
+    // 再次校验分数以防万一
+    if (currentScore < order.cost) return toast("SUB积分不足，无法发货", "err");
+    
+    await update(ref(db, `global/store/orders/${id}`), { status: 'approved' });
+    await updateScore(-order.cost);
+    await addLog("同意兑换", `${order.itemName} (扣除 ${order.cost} 分)`);
+    toast("已同意发货并扣分", "ok");
+    return;
+  }
+  if (act === "reject-order") {
+    const order = storeOrders[id];
+    if (!order || order.status !== 'pending') return;
+    await update(ref(db, `global/store/orders/${id}`), { status: 'rejected' });
+    await addLog("拒绝兑换", order.itemName);
+    toast("已拒绝订单", "ok");
     return;
   }
 
