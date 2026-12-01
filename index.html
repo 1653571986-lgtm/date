@@ -60,11 +60,32 @@
   }
   .role-badge.sub{background:var(--accent2)}
 
+  /* 状态指示灯 */
+  .status-indicator {
+    display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);
+    padding:4px 10px; background:var(--panel2); border-radius:8px; border:1px solid var(--border);
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #6b7280;
+  }
+  .status-dot.online {
+    background: var(--green); box-shadow: 0 0 8px var(--green);
+    animation: pulse-green 2s infinite;
+  }
+  .status-dot.away {
+    background: var(--yellow); box-shadow: 0 0 8px var(--yellow);
+  }
+  @keyframes pulse-green {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34,197,94, 0.7); }
+    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(34,197,94, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34,197,94, 0); }
+  }
+
   /* 积分面板 */
   .score-board{
     display:flex;align-items:center;gap:8px;background:var(--panel2);
     padding:5px 14px;border-radius:10px;border:1px solid var(--border);
-    font-size:14px;font-weight:700;margin-left:10px;
+    font-size:14px;font-weight:700;
   }
   .score-board span{color:var(--accent);font-size:18px}
 
@@ -209,7 +230,7 @@
     color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;
   }
 
-  /* 警告弹窗 & 视觉抖动 */
+  /* 警告弹窗 */
   @keyframes shake {
     0% { transform: translate(1px, 1px) rotate(0deg); }
     10% { transform: translate(-1px, -2px) rotate(-1deg); }
@@ -223,9 +244,7 @@
     90% { transform: translate(1px, 2px) rotate(0deg); }
     100% { transform: translate(1px, -2px) rotate(-1deg); }
   }
-  .shake-active {
-    animation: shake 0.5s infinite; /* 持续剧烈抖动 */
-  }
+  .shake-active { animation: shake 0.5s infinite; }
 
   dialog{
     border:none;border-radius:16px;padding:0;background:transparent;max-width:420px;width:calc(100% - 32px);
@@ -239,6 +258,18 @@
   .warn-icon{font-size:38px;line-height:1}
   .warn-title{font-size:17px;font-weight:800;color:#fca5a5}
   .warn-text{font-size:14px;line-height:1.7;color:var(--text);white-space:pre-wrap;word-break:break-word}
+  
+  .warn-sign-box {
+    background: var(--panel2); border: 1px dashed var(--border); border-radius: 8px;
+    padding: 10px; display: flex; flex-direction: column; gap: 6px; text-align: left;
+  }
+  .warn-sign-target { font-size: 12px; color: var(--yellow); word-break: break-all; font-weight: 600; }
+  .warn-sign-box input {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 8px; border-radius: 6px; font-size: 13px;
+  }
+  .warn-sign-box input:focus { border-color: var(--accent); }
+
   .warn-timer{
     font-size:28px;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums;
     letter-spacing:1px;
@@ -302,6 +333,12 @@
     </div>
     <span id="roleBadge" class="role-badge">DOM</span>
     
+    <!-- SUB 状态指示灯 (仅DOM端可见) -->
+    <div id="subStatusIndicator" class="status-indicator hidden">
+      <div id="subStatusDot" class="status-dot offline"></div>
+      <span id="subStatusText">SUB 离线</span>
+    </div>
+
     <div class="score-board">
       🏆 总积分: <span id="totalScore">0</span>
     </div>
@@ -486,7 +523,7 @@
       <div class="card hidden" id="cardControl" style="grid-column:1/-1">
         <div class="card-title"><span>🛡 控制台</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动)</button>
+          <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动/打字)</button>
           <button class="btn yellow" id="freezeBtn">❄ 冻结面板</button>
           <span id="freezeState" style="font-size:12px;color:var(--muted)"></span>
         </div>
@@ -502,6 +539,14 @@
     <div class="warn-icon">⚠️</div>
     <div class="warn-title">来自 DOM 端的警告</div>
     <div class="warn-text" id="warnText">—</div>
+    
+    <!-- 认错打字框 (动态显示) -->
+    <div id="warnSignBox" class="warn-sign-box hidden">
+      <div style="font-size:12px;color:var(--muted);">请手打下方文字以确认认错：</div>
+      <div class="warn-sign-target" id="warnSignTarget"></div>
+      <input type="text" id="warnSignInput" placeholder="在此一字不差地输入...">
+    </div>
+
     <div class="warn-timer" id="warnTimer">59<span>s</span></div>
     <button class="btn red" id="warnAck">我已收到主人的警告</button>
   </div>
@@ -517,7 +562,7 @@ const firebaseConfig = {
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import {
-  getDatabase, ref, onValue, set, update, push, serverTimestamp, remove
+  getDatabase, ref, onValue, set, update, push, serverTimestamp, remove, onDisconnect
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const TZ = "Asia/Shanghai";
@@ -561,12 +606,12 @@ let warnDialogTimer = null;
 let audioCtx = null;
 let isAppBooted = false;
 
-let vibrateInterval = null; // 循环震动句柄
-
+let vibrateInterval = null;
+let subHeartbeatInterval = null;
 const processedExpiredTasks = new Set();
 
 /* ============================================================
-   登录验证 & 定位触发
+   登录验证 & 定位 & 状态
    ============================================================ */
 function initLogin() {
   const tip = $("#loginRoleTip");
@@ -605,6 +650,36 @@ function requestLocation() {
   );
 }
 
+// SUB 端状态与心跳
+function initSubStatus() {
+  const statusRef = ref(db, "global/sub_status");
+  
+  // 设置初始状态
+  set(statusRef, { state: 'online', lastActive: Date.now() });
+  
+  // 页面关闭时尝试标记离线
+  onDisconnect(statusRef).set({ state: 'offline', lastActive: Date.now() });
+
+  // 定时心跳 (每 10 秒)
+  if (subHeartbeatInterval) clearInterval(subHeartbeatInterval);
+  subHeartbeatInterval = setInterval(() => {
+    if (!document.hidden) {
+      set(statusRef, { state: 'online', lastActive: Date.now() });
+    }
+  }, 10000);
+
+  // 切屏检测
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      // 切后台标记为 away
+      set(statusRef, { state: 'away', lastActive: Date.now() });
+    } else {
+      // 切回来标记 online
+      set(statusRef, { state: 'online', lastActive: Date.now() });
+    }
+  });
+}
+
 /* ============================================================
    UI 初始化 & 数据绑定
    ============================================================ */
@@ -621,6 +696,7 @@ function initRoleUI() {
     $("#evalEditHint").classList.remove("hidden");
     $("#cardLog").classList.remove("hidden");
     $("#cardLocation").classList.remove("hidden");
+    $("#subStatusIndicator").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
     $("#cardFocus").classList.add("hidden");
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
@@ -674,6 +750,7 @@ const globalFrozenRef = () => ref(db, "global/frozen");
 const globalWarnRef = () => ref(db, "global/warning");
 const globalConfessionsRef = () => ref(db, "global/confessions");
 const globalLocationRef = () => ref(db, "global/sub_location");
+const globalStatusRef = () => ref(db, "global/sub_status");
 
 async function addLog(action, detail) {
   if (!db) return;
@@ -794,7 +871,7 @@ function initGlobalListeners() {
     if (val.id === lastWarnId) return;
     lastWarnId = val.id;
     
-    if (!isDom) showWarningDialog(val.text, val.id);
+    if (!isDom) showWarningDialog(val.text, val.requireText, val.id);
   });
 
   onValue(globalConfessionsRef(), (snap) => {
@@ -806,6 +883,30 @@ function initGlobalListeners() {
       const loc = snap.val();
       if (loc && loc.lat && loc.lng) {
         renderMap(loc.lat, loc.lng, loc.time);
+      }
+    });
+
+    // DOM 端监听 SUB 端状态
+    onValue(globalStatusRef(), (snap) => {
+      const st = snap.val();
+      const dot = $("#subStatusDot");
+      const txt = $("#subStatusText");
+      if (!st) {
+        dot.className = "status-dot offline";
+        txt.textContent = "SUB 离线";
+        return;
+      }
+      const now = Date.now();
+      // 超过 25 秒没心跳认为离线
+      if (now - st.lastActive > 25000 || st.state === 'offline') {
+        dot.className = "status-dot offline";
+        txt.textContent = "SUB 离线";
+      } else if (st.state === 'away') {
+        dot.className = "status-dot away";
+        txt.textContent = "SUB 离开";
+      } else {
+        dot.className = "status-dot online";
+        txt.textContent = "SUB 在线";
       }
     });
   }
@@ -1223,10 +1324,18 @@ function initDomHandlers() {
   };
 
   $("#warnBtn").onclick = async () => {
-    const text = prompt("输入警告内容（将同步弹窗并声音提示）：");
+    const text = prompt("请输入警告内容：");
     if (!text || !text.trim()) return toast("警告内容不能为空", "err");
+    
+    const requireText = prompt("请输入要求SUB端手打签押的文字（例如：我知错了，下次绝不再犯。\n留空则不强制要求手打）：");
+    
     try {
-      await set(globalWarnRef(), { text: text.trim(), ts: Date.now(), id: Math.random().toString(36).slice(2) });
+      await set(globalWarnRef(), { 
+        text: text.trim(), 
+        requireText: (requireText && requireText.trim()) ? requireText.trim() : "",
+        ts: Date.now(), 
+        id: Math.random().toString(36).slice(2) 
+      });
       await addLog("发送警告", text.trim().slice(0, 50));
       toast("警告已发送", "ok");
     } catch (e) { toast("发送失败", "err"); }
@@ -1401,34 +1510,66 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ============================================================
-   警告弹窗逻辑 (视觉抖动 + 循环震动)
+   警告弹窗逻辑 (视觉抖动 + 循环震动 + 认错打字)
    ============================================================ */
-function showWarningDialog(text, warnId) {
+let currentSignTarget = "";
+let isSigned = false;
+
+function showWarningDialog(text, requireText, warnId) {
   const dialog = $("#warnDialog");
   const card = $("#warnCard");
   const textEl = $("#warnText");
   const timerEl = $("#warnTimer");
   const ackBtn = $("#warnAck");
+  const signBox = $("#warnSignBox");
+  const signTargetEl = $("#warnSignTarget");
+  const signInput = $("#warnSignInput");
 
   textEl.textContent = text;
   ackBtn.disabled = false;
   ackBtn.textContent = "我已收到主人的警告";
 
-  // 1. 视觉抖动
-  card.classList.add("shake-active");
+  // 处理签押
+  currentSignTarget = requireText || "";
+  isSigned = !currentSignTarget; // 如果没有要求，直接算签好
 
-  // 2. 声音
+  if (currentSignTarget) {
+    signBox.classList.remove("hidden");
+    signTargetEl.textContent = currentSignTarget;
+    signInput.value = "";
+    signInput.disabled = false;
+    
+    // 如果字打错了，就锁住按钮
+    ackBtn.disabled = true;
+    ackBtn.textContent = "请先完成文字签押";
+
+    signInput.oninput = () => {
+      if (signInput.value === currentSignTarget) {
+        isSigned = true;
+        ackBtn.disabled = false;
+        ackBtn.textContent = "我已收到主人的警告";
+      } else {
+        isSigned = false;
+        ackBtn.disabled = true;
+        ackBtn.textContent = "文字不匹配，请继续手打";
+      }
+    };
+  } else {
+    signBox.classList.add("hidden");
+  }
+
+  // 视觉抖动
+  card.classList.add("shake-active");
+  // 声音
   playWarningChime();
   
-  // 3. 手机硬件震动（如果支持，循环触发）
+  // 震动
   if (navigator.vibrate) {
-    // 先测试一次
     navigator.vibrate([500, 200, 500, 200, 1000]);
-    // 开启循环，直到点击确认
     if (vibrateInterval) clearInterval(vibrateInterval);
     vibrateInterval = setInterval(() => {
       navigator.vibrate([500, 200, 500, 200, 1000]);
-    }, 3000); // 每3秒震一次
+    }, 3000);
   }
 
   let remain = 59;
@@ -1447,10 +1588,16 @@ function showWarningDialog(text, warnId) {
   }, 1000);
 
   ackBtn.onclick = () => {
+    // 如果要求打字但没打完，拦截
+    if (currentSignTarget && !isSigned) {
+      toast("请完整打出要求的文字", "err");
+      return;
+    }
+    
     if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
     stopWarningChime();
-    card.classList.remove("shake-active"); // 停止抖动
-    if (navigator.vibrate) navigator.vibrate(0); // 停止震动
+    card.classList.remove("shake-active");
+    if (navigator.vibrate) navigator.vibrate(0);
     if (vibrateInterval) { clearInterval(vibrateInterval); vibrateInterval = null; }
     dialog.close();
     
@@ -1528,6 +1675,7 @@ function bootApp() {
   // SUB端登录后主动请求一次定位
   if (!isDom) {
     requestLocation();
+    initSubStatus();
   }
 }
 
