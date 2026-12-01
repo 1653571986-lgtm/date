@@ -251,6 +251,9 @@
     content:"";position:absolute;inset:0;border-radius:var(--radius);
     background:rgba(15,17,23,.45);pointer-events:all;cursor:not-allowed;z-index:5;
   }
+
+  /* 专注模式 */
+  .focus-timer-display{font-size:48px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body>
@@ -359,6 +362,27 @@
         </div>
 
         <div id="achList" style="display:flex;flex-direction:column;gap:9px"></div>
+      </div>
+
+      <!-- 专注模式 (仅SUB端显示) -->
+      <div class="card hidden" id="cardFocus" style="grid-column:1/-1">
+        <div class="card-title">
+          <span>🧘 专注模式</span>
+        </div>
+        <div id="focusIdle" style="text-align:center; padding: 10px 0;">
+          <p style="font-size:13px;color:var(--muted);margin-bottom:15px;">开始后请勿切换界面或锁屏，否则将重新开始。</p>
+          <button class="btn" id="startFocusBtn" style="padding: 12px 30px; font-size: 15px;">开始专注</button>
+        </div>
+        <div id="focusRunning" class="hidden" style="text-align:center; padding: 20px 0;">
+          <div class="focus-timer-display" id="focusTimerDisplay">00:00</div>
+          <div style="color:var(--muted);font-size:13px;margin-top:8px;">专注中，请勿切换界面</div>
+          <button class="btn red sm" id="giveUpFocusBtn" style="margin-top:20px;">放弃专注</button>
+        </div>
+        <div id="focusDone" class="hidden" style="text-align:center; padding: 20px 0;">
+          <div style="font-size:32px;margin-bottom:10px;">🎉</div>
+          <div style="font-size:16px;font-weight:800;color:var(--green);margin-bottom:15px;">专注完成！</div>
+          <button class="btn green" id="finishFocusBtn" style="padding: 10px 24px;">完成并记录</button>
+        </div>
       </div>
 
       <!-- 每日评价 -->
@@ -504,14 +528,13 @@ function initLogin() {
     if (u === targetUser && p === targetPass) {
       $("#loginOverlay").classList.add("hidden");
       $("#mainApp").classList.remove("hidden");
-      bootApp(); // 验证成功后再启动应用
+      bootApp();
     } else {
       toast("账号或密码错误", "err");
     }
   };
 
   $("#loginBtn").onclick = doLogin;
-  // 支持按回车登录
   $("#loginPass").onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $("#loginUser").onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
 }
@@ -532,6 +555,7 @@ function initRoleUI() {
     $("#evalEditHint").classList.remove("hidden");
     $("#cardLog").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
+    $("#cardFocus").classList.add("hidden");
   } else {
     $("#dailyForm").classList.add("hidden");
     $("#achForm").classList.add("hidden");
@@ -540,6 +564,7 @@ function initRoleUI() {
     $("#evalEditHint").classList.add("hidden");
     $("#cardLog").classList.add("hidden");
     $("#confessionInputWrap").classList.remove("hidden");
+    $("#cardFocus").classList.remove("hidden");
   }
 }
 
@@ -680,12 +705,20 @@ function initGlobalListeners() {
     applyFrozenUI();
   });
 
+  // 警告监听：已读本地缓存化
   let lastWarnId = null;
   onValue(globalWarnRef(), (snap) => {
     const val = snap.val();
-    if (!val || !val.text || val.id === lastWarnId) return;
+    if (!val || !val.text) return;
+    
+    let acked = [];
+    try { acked = JSON.parse(localStorage.getItem('acked_warnings') || '[]'); } catch(e) {}
+    if (acked.includes(val.id)) return; // 已经确认过此警告
+
+    if (val.id === lastWarnId) return;
     lastWarnId = val.id;
-    if (!isDom) showWarningDialog(val.text);
+    
+    if (!isDom) showWarningDialog(val.text, val.id);
   });
 
   onValue(globalConfessionsRef(), (snap) => {
@@ -891,6 +924,70 @@ function renderAll() {
 }
 
 /* ============================================================
+   专注模式逻辑
+   ============================================================ */
+let focusInterval = null;
+let focusRemainSeconds = 0;
+let focusMinutes = 0;
+let focusActive = false;
+
+function startFocus() {
+  const minStr = prompt("请输入专注时间（分钟）：", "25");
+  if (!minStr) return;
+  const min = parseInt(minStr);
+  if (isNaN(min) || min <= 0) return toast("请输入有效的时间", "err");
+  
+  focusMinutes = min;
+  focusRemainSeconds = min * 60;
+  focusActive = true;
+  
+  $("#focusIdle").classList.add("hidden");
+  $("#focusDone").classList.add("hidden");
+  $("#focusRunning").classList.remove("hidden");
+  
+  updateFocusDisplay();
+  if (focusInterval) clearInterval(focusInterval);
+  focusInterval = setInterval(() => {
+    focusRemainSeconds--;
+    updateFocusDisplay();
+    if (focusRemainSeconds <= 0) {
+      endFocus(true);
+    }
+  }, 1000);
+}
+
+function updateFocusDisplay() {
+  const h = Math.floor(focusRemainSeconds / 3600);
+  const m = Math.floor((focusRemainSeconds % 3600) / 60);
+  const s = focusRemainSeconds % 60;
+  let str = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  if (h > 0) str = `${String(h).padStart(2, '0')}:` + str;
+  $("#focusTimerDisplay").textContent = str;
+}
+
+function endFocus(success) {
+  if (focusInterval) { clearInterval(focusInterval); focusInterval = null; }
+  focusActive = false;
+  $("#focusRunning").classList.add("hidden");
+  if (success) {
+    $("#focusDone").classList.remove("hidden");
+  } else {
+    $("#focusIdle").classList.remove("hidden");
+  }
+}
+
+// 切屏检测
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && focusActive) {
+    endFocus(false);
+    // 使用 setTimeout 确保 alert 阻塞行为准确
+    setTimeout(() => {
+      alert("谁让你动手机的？重新开始");
+    }, 100);
+  }
+});
+
+/* ============================================================
    DOM 端功能
    ============================================================ */
 function resetDailyForm() {
@@ -1081,6 +1178,19 @@ function initSubHandlers() {
       toast("已发送", "ok");
     } catch(e) { toast("发送失败", "err"); }
   };
+
+  $("#startFocusBtn").onclick = startFocus;
+  $("#giveUpFocusBtn").onclick = () => {
+    if (confirm("确定要放弃本次专注吗？")) {
+      endFocus(false);
+    }
+  };
+  $("#finishFocusBtn").onclick = async () => {
+    $("#focusDone").classList.add("hidden");
+    $("#focusIdle").classList.remove("hidden");
+    await addLog("完成专注", `专注了 ${focusMinutes} 分钟`);
+    toast("专注记录已发送给DOM端", "ok");
+  };
 }
 
 /* ============================================================
@@ -1180,7 +1290,7 @@ document.addEventListener("click", async (e) => {
 /* ============================================================
    警告弹窗逻辑
    ============================================================ */
-function showWarningDialog(text) {
+function showWarningDialog(text, warnId) {
   const dialog = $("#warnDialog");
   const textEl = $("#warnText");
   const timerEl = $("#warnTimer");
@@ -1210,6 +1320,17 @@ function showWarningDialog(text) {
     if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
     stopWarningChime();
     dialog.close();
+    
+    // 写入本地存储已读
+    if (warnId) {
+      try {
+        let acked = JSON.parse(localStorage.getItem('acked_warnings') || '[]');
+        if (!acked.includes(warnId)) {
+          acked.push(warnId);
+          localStorage.setItem('acked_warnings', JSON.stringify(acked));
+        }
+      } catch (e) {}
+    }
   };
 }
 
@@ -1273,7 +1394,6 @@ function bootApp() {
   setSelectedDate(todayKey());
 }
 
-// 页面加载后，先初始化登录界面
 initLogin();
 
 </script>
