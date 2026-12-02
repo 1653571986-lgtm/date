@@ -373,6 +373,10 @@
   .pose-overlay{position:fixed;inset:0;z-index:980;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
   .pose-video-wrap{position:relative;width:100%;max-width:460px;aspect-ratio:3/4;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--border)}
   .pose-video-wrap video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .pose-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .pose-frame.bad polygon{stroke:#ef4444}
+  .pose-frame-label{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;color:rgba(255,214,102,.95);white-space:nowrap;pointer-events:none;text-shadow:0 1px 4px #000}
+  .pose-frame-label.bad{color:#f87171}
   .pose-count{font-size:54px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent);line-height:1.1}
   .pose-meta{font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
   .pose-meta b{color:var(--text)}
@@ -413,8 +417,8 @@
 
 <!-- ==================== 主界面 ==================== -->
 <div id="mainApp" class="hidden">
-  <!-- 顶栏 -->
-  <div class="topbar">
+
+    <div class="topbar">
     <div class="brand">
       <div class="brand-dot"></div>
       Quest Panel
@@ -834,7 +838,12 @@
   <div id="poseStatus" class="pose-status">正在加载识别引擎…</div>
   <button class="btn ghost sm hidden" id="poseRetryBtn" style="margin-top:-8px">重新加载识别引擎</button>
   <div class="pose-video-wrap">
-    <video id="poseVideo" playsinline muted autoplay></video>
+        <video id="poseVideo" playsinline muted autoplay></video>
+    <svg id="poseFrame" class="pose-frame hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <path fill="rgba(2,4,8,.45)" fill-rule="evenodd" d="M0 0H100V100H0Z"></path>
+      <polygon fill="none" stroke="rgba(255,214,102,.9)" stroke-width="2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"></polygon>
+    </svg>
+    <div id="poseFrameLabel" class="pose-frame-label hidden"></div>
     <div id="posePrompt" class="pose-prompt hidden"></div>
   </div>
   <div class="pose-count" id="poseCount">00:00</div>
@@ -1348,6 +1357,7 @@ function initGlobalListeners() {
   onValue(globalConfessionsRef(), (snap) => {
     renderConfessions(snap.val() || {});
   });
+
   onValue(storeItemsRef(), (snap) => {
     storeItems = snap.val() || {};
     if (isDom) renderDomStoreItems();
@@ -1668,7 +1678,7 @@ function renderAchievements() {
       <div class="item" style="margin-bottom:9px;">
         <div class="item-head">
           <div class="item-name">${escapeHtml(a.name)}</div>
-          ${statusHtml}
+              ${statusHtml}
         </div>
         ${a.desc ? `<div class="item-desc">${escapeHtml(a.desc)}</div>` : ""}
         <div class="item-score"><span>奖励 <b style="color:var(--green)">+${a.plus || 0}</b>（常驻，仅可领取一次）</span>
@@ -1803,8 +1813,7 @@ function renderDomStoreOrders() {
   } else {
     historyList.innerHTML = historyOrders.map(([id, o]) => {
       let statusHtml = o.status === 'approved' ? `<span class="tag approved">已发货</span>` : `<span class="tag rejected">已拒绝</span>`;
-
-            return `
+      return `
         <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:10px; border-radius:8px;">
           <div>
             <div style="font-weight:700; font-size:13px; display:flex; align-items:center; gap:6px;">
@@ -1893,6 +1902,61 @@ const POSE_PROMPTS = [
   "腰挺直，腿并好。别让我重复。",
   "再乱动，今天的分数就归我了。"
 ];
+
+/* ---------- 姿态框线：梯形，上窄下宽，四种姿态各不相同 ---------- */
+const POSE_FRAME = {
+  stand: { w1: .40, w2: .50, y0: .02, y1: .98, label: "站姿 · 全身入框" },
+  sit:   { w1: .44, w2: .68, y0: .10, y1: .96, label: "静坐 · 全身入框" },
+  kneel: { w1: .40, w2: .64, y0: .16, y1: .97, label: "跪姿 · 全身入框" },
+  k9:    { w1: .64, w2: .94, y0: .46, y1: .98, label: "K9 · 全身入框" }
+};
+const FRAME_PROMPTS = [
+  "出框了。整个人回到框里，别把自己切出去。",
+  "头也进来。框不是给你露一半的。",
+  "退回去，全身都在框里，我才认。",
+  "往中间站。再往外挪，时间就一直停着。",
+  "框线看不见吗？回到框里，别让我重复。"
+];
+const FRAME_POINTS = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
+const frameOf = (p) => POSE_FRAME[p] || POSE_FRAME.stand;
+
+/* 点是否在梯形框内（坐标均为画面占比 0~1） */
+function frameHit(f, x, y) {
+  if (y < f.y0 || y > f.y1) return false;
+  const t = (y - f.y0) / (f.y1 - f.y0 || 1);
+  return Math.abs(x - .5) <= (f.w1 + (f.w2 - f.w1) * t) / 2;
+}
+
+/* 视频 cover 铺满元素时的换算参数 */
+function stageMap(v) {
+  const s = Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
+  return { s, ox: (v.clientWidth - v.videoWidth * s) / 2, oy: (v.clientHeight - v.videoHeight * s) / 2,
+    cw: v.clientWidth, ch: v.clientHeight, vw: v.videoWidth, vh: v.videoHeight };
+}
+
+function renderPoseFrame(pose) {
+  const el = $("#poseFrame"), lbl = $("#poseFrameLabel");
+  if (!el) return;
+  const f = frameOf(pose);
+  const pts = [[.5 - f.w1 / 2, f.y0], [.5 + f.w1 / 2, f.y0], [.5 + f.w2 / 2, f.y1], [.5 - f.w2 / 2, f.y1]]
+    .map(([x, y]) => `${(x * 100).toFixed(1)},${(y * 100).toFixed(1)}`).join(" ");
+  el.querySelector("polygon").setAttribute("points", pts);
+  el.querySelector("path").setAttribute("d", `M0 0H100V100H0Z M${pts.replace(/ /g, " L")}`);
+  el.classList.remove("bad", "hidden");
+  if (lbl) {
+    lbl.style.left = "50%";
+    lbl.style.top = `calc(${(f.y0 * 100).toFixed(1)}% - 18px)`;
+    lbl.textContent = f.label;
+    lbl.classList.remove("bad", "hidden");
+  }
+}
+
+function showFramePrompt() {
+  const el = $("#posePrompt");
+  if (!el || !el.classList.contains("hidden")) return;
+  el.textContent = FRAME_PROMPTS[Math.floor(Math.random() * FRAME_PROMPTS.length)];
+  el.classList.remove("hidden");
+}
 
 function fmtClock(sec) {
   const s = Math.max(0, Math.round(sec));
@@ -2034,7 +2098,7 @@ const POSE_GH  = "https://gcore.jsdelivr.net/gh/1653571986-lgtm/date@main";
 const POSE_GH2 = "https://fastly.jsdelivr.net/gh/1653571986-lgtm/date@main";
 const POSE_ASSETS = {
   bundles: [
-    POSE_GH + "/vision_bundle.mjs",
+        POSE_GH + "/vision_bundle.mjs",
     POSE_GH2 + "/vision_bundle.mjs",
     "./vision_bundle.mjs",
     "./pose-model/vision_bundle.mjs",
@@ -2079,7 +2143,7 @@ function setPoseStatus(state) {
 let poseTracker = null;
 let poseLastError = "";
 
-/* 判断同源资源是否真的存在（forVisionTasks 只拼路径、不下载，会"假成功"） */
+/* 同源资源是否真的存在（forVisionTasks 只拼路径、不下载，会"假成功"） */
 async function assetExists(url) {
   try {
     const r = await fetch(url, { method: "HEAD", cache: "no-store" });
@@ -2094,7 +2158,7 @@ async function ensurePoseLandmarker() {
   let vision = null;
   for (const url of POSE_ASSETS.bundles) {
     try { vision = await import(url); break; }
-    catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败（需放在仓库根目录）"; console.warn("识别组件加载失败：", url); }
+    catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败"; console.warn("识别组件加载失败：", url); }
   }
   if (!vision) { setPoseStatus("warn"); throw new Error(poseLastError || "识别组件加载失败"); }
 
@@ -2190,13 +2254,15 @@ async function startPoseSession(id) {
   const total = Number(t.minutes) * 60;
   poseRun = {
     id, task: t, remain: total, total,
-    last: performance.now(), violations: 0, badSince: 0,
+    last: performance.now(), lastDet: 0, violations: 0, badSince: 0, noPersonSince: 0,
+    seen: true, inFrame: true, postureOk: true,
     counted: false, captured: false, ended: false
   };
 
   $("#poseOverlay").classList.remove("hidden");
   $("#poseTitle").textContent = `${POSE_LABEL[t.pose] || "姿态"} · 保持 ${t.minutes} 分钟`;
   $("#posePrompt").classList.add("hidden");
+  renderPoseFrame(t.pose);
   updatePoseUI();
 
   try {
@@ -2225,23 +2291,34 @@ async function startPoseSession(id) {
     const now = performance.now();
     const dt = Math.min(0.5, (now - poseRun.last) / 1000);
     poseRun.last = now;
-
     const usable = !!poseTracker && video.readyState >= 2;
-    let sawPerson = !usable;   // 没有识别引擎时不做人体判定，避免误罚
-    let ok = true;
-    if (usable) {
+
+    // 每 120ms 才跑一次推理（约 8 次/秒），够判姿态，也不发烫
+    if (usable && now - poseRun.lastDet >= 120) {
+      poseRun.lastDet = now;
       try {
-        const res = poseTracker.detectForVideo(video, now);
-        const lm = res && res.landmarks && res.landmarks[0];
+        const r = poseTracker.detectForVideo(video, now);
+        const lm = r && r.landmarks && r.landmarks[0];
         if (lm) {
-          sawPerson = true;
-          ok = checkPosture(poseRun.task.pose, lm).ok;
+          const f = frameOf(poseRun.task.pose);
+          const m = stageMap(video);
+          let inside = true;
+          for (const i of FRAME_POINTS) {
+            const p = lm[i];
+            if (!p || (p.visibility !== undefined && p.visibility < 0.4)) continue;
+            if (!frameHit(f, (p.x * m.vw * m.s + m.ox) / m.cw, (p.y * m.vh * m.s + m.oy) / m.ch)) { inside = false; break; }
+          }
+          poseRun.seen = true;
+          poseRun.inFrame = inside;
+          poseRun.postureOk = checkPosture(poseRun.task.pose, lm).ok;
+        } else {
+          poseRun.seen = false;
         }
       } catch (e) { /* 单帧异常忽略 */ }
     }
 
     // 画面里没人：暂停计时，不记违规
-    if (!sawPerson) {
+    if (usable && !poseRun.seen) {
       if (!poseRun.noPersonSince) poseRun.noPersonSince = now;
       if (now - poseRun.noPersonSince > 4000) {
         const el = $("#posePrompt");
@@ -2255,25 +2332,27 @@ async function startPoseSession(id) {
     }
     poseRun.noPersonSince = 0;
 
+    const inFrame = poseRun.inFrame !== false;
+    const ok = !usable || (inFrame && poseRun.postureOk !== false);
+    const bad = usable && !inFrame;
+    $("#poseFrame").classList.toggle("bad", bad);
+    $("#poseFrameLabel").classList.toggle("bad", bad);
+
     if (ok) {
-      if (poseRun.badSince) {
-        poseRun.badSince = 0;
-        poseRun.counted = false;
-      }
+      if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
       $("#posePrompt").classList.add("hidden");
       poseRun.remain = Math.max(0, poseRun.remain - dt);
       updatePoseUI();
-      if (poseRun.remain <= 10 && !poseRun.captured) {
-        poseRun.captured = true;
-        capturePosePhoto();
-      }
+      if (poseRun.remain <= 10 && !poseRun.captured) { poseRun.captured = true; capturePosePhoto(); }
       if (poseRun.remain <= 0) { finishPoseSession(true); return; }
     } else {
+      // 出框：立刻停表、立刻提示；持续满 2 秒才算一次违规
+      if (!inFrame) showFramePrompt();
       if (!poseRun.badSince) poseRun.badSince = now;
       if (now - poseRun.badSince > 2000 && !poseRun.counted) {
         poseRun.counted = true;
         poseRun.violations++;
-        showPosePrompt();
+        if (inFrame) showPosePrompt();
         updatePoseUI();
       }
     }
@@ -2287,13 +2366,14 @@ function stopPoseStream() {
   if (poseStream) {
     poseStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
     poseStream = null;
-    }
+  }
   const video = $("#poseVideo");
   if (video) video.srcObject = null;
 }
 
 function stopPoseSession() {
   stopPoseStream();
+  ["#poseFrame", "#poseFrameLabel"].forEach((k) => $(k).classList.add("hidden"));
   poseRun = null;
   $("#poseOverlay").classList.add("hidden");
 }
@@ -2742,7 +2822,7 @@ function openSubApplyDialog(type, id) {
   if (!isToday()) return toast("只能对今天的数据提交申请", "err");
 
   if (type === 'daily') {
-        const t = currentDaily[id];
+    const t = currentDaily[id];
     if (!t) return toast("任务不存在或已被删除", "err");
     if (t.type === 'limited' && Date.now() > Number(t.deadline || 0)) {
       return toast("任务已超时，无法申请", "err");
@@ -2858,7 +2938,7 @@ function initSubHandlers() {
     }
     if (file.size > 12 * 1024 * 1024) {
       e.target.value = "";
-      return toast("图片过大（超过 12MB），请先压缩", "err");
+            return toast("图片过大（超过 12MB），请先压缩", "err");
     }
     toast("正在处理图片...", "ok");
     try {
@@ -2885,11 +2965,12 @@ function initSubHandlers() {
   };
 
   $("#poseRetryBtn").onclick = async () => {
+    poseLastError = "";
     try {
       await ensurePoseLandmarker();
       toast("识别引擎已启用", "ok");
     } catch (e) {
-      toast("仍加载失败，请确认 pose-model 文件已上传且路径正确", "err");
+      toast(poseLastError || ("仍加载失败：" + (e.message || "")), "err");
     }
   };
 
@@ -3196,8 +3277,8 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   stopWarningEffects();   // 新警告覆盖旧警告时先把上一轮效果清干净
 
   textEl.textContent = text;
-
-    currentSignTarget = requireText || "";
+  
+  currentSignTarget = requireText || "";
   isSigned = !currentSignTarget;
 
   if (currentSignTarget) {
@@ -3250,7 +3331,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
       clearInterval(warnDialogTimer);
       warnDialogTimer = null;
       timerEl.innerHTML = `已超时`;
-      stopWarningEffects();          // 时间到就停掉声音震动，弹窗保留待确认
+      stopWarningEffects();
       handleTimeoutPenalty(warnId, penalty);
     }
   }, 1000);
