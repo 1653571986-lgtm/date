@@ -369,7 +369,7 @@ min-width: 50px;
   /* 姿态保持 */
   .pose-overlay{position:fixed;inset:0;z-index:980;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px}
   .pose-video-wrap{position:relative;width:100%;max-width:460px;aspect-ratio:3/4;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--border)}
-  .pose-video-wrap video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .pose-video-wrap video{width:100%;height:100%;object-fit:contain;background:#000;transform:scaleX(-1)}
   .pose-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pose-frame.bad rect{stroke:#ef4444}
   .pose-frame.bad #poseMask{fill:rgba(80,8,8,.5)}
@@ -1909,8 +1909,8 @@ const POSE_FRAME = {
 };
 const HALF_W = 0.70;        // 框半宽 = 肩宽 × 0.70 → 总宽 ≈ 1.4 倍肩宽（比躯干略宽）
 const EDGE_TOL = 0.03;      // 贴边 3% 内不算出框，防关键点抖动误停
-const SHRINK_LIMIT = 0.85;  // 人体投影小于锁定时的 85%，就算"退远了"
-const AIM_FRAMES = 16;      // 对准阶段累计的有效帧数（约 2 秒）
+const SHRINK_LIMIT = 0.78;  // 肩宽小于锁定时的 78% 算退远（阈值放宽，容忍前后晃动）
+const AIM_FRAMES = 8;       // 对准阶段累计的有效帧数（每帧 120ms，约 1 秒）
 
 /* 点位的中文名，按人自己的左右说，不按画面 */
 const PT_NAME = {
@@ -1930,7 +1930,7 @@ function rectHit(fr, x, y) {
 
 /* 视频 cover 铺满元素时的换算参数 */
 function stageMap(v) {
-const s = Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
+const s = Math.min(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
   return { s, ox: (v.clientWidth - v.videoWidth * s) / 2, oy: (v.clientHeight - v.videoHeight * s) / 2,
     cw: v.clientWidth, ch: v.clientHeight, vw: v.videoWidth, vh: v.videoHeight };
 }
@@ -1957,8 +1957,9 @@ lbl.textContent = label || "";
 function tip(level, msg) {
   const el = $("#posePrompt");
   if (!el) return;
-  if (el.dataset.msg === msg) return;
+  if (el.dataset.msg === msg && el.dataset.lv === level) return;
   el.dataset.msg = msg;
+  el.dataset.lv = level;
   el.textContent = msg;
   el.className = `pose-prompt ${level}`;
 }
@@ -1984,7 +1985,7 @@ function postureNet(plus, violations) {
   const deduct = v > 5 ? p * 0.2 * (v - 5) : 0;
   const r = Math.round(reward);
   const d = Math.round(deduct);
-  return { reward: r, deduct: d, net: r - d };
+return { reward: r, deduct: d, net: r - d };
 }
 
 function renderPostures() {
@@ -2054,15 +2055,47 @@ let photoHtml = "";
   hydrateImages(list);
 }
 
+/* 关键点平滑：新值占 a，旧值占 1-a，压住逐帧抖动 */
+function smoothLM(prev, cur, a) {
+  if (!prev || prev.length !== cur.length) return cur.map((p) => (p ? { x: p.x, y: p.y, z: p.z || 0, visibility: p.visibility } : null));
+  return cur.map((p, i) => {
+    const q = prev[i];
+    if (!p || !q) return p ? { x: p.x, y: p.y, z: p.z || 0, visibility: p.visibility } : null;
+return {
+      x: q.x + (p.x - q.x) * a,
+      y: q.y + (p.y - q.y) * a,
+      z: (q.z || 0) + ((p.z || 0) - (q.z || 0)) * a,
+      visibility: p.visibility
+    };
+  });
+}
+
+/* 视频是 cover/contain 铺在容器里的，还要按镜面翻转，换算成容器内的 0~1 坐标 */
+function toStage(lm, m) {
+  return lm.map((p) => {
+    if (!p) return null;
+    const px = p.x * m.vw * m.s + m.ox;
+    const py = p.y * m.vh * m.s + m.oy;
+    return { x: 1 - px / m.cw, y: py / m.ch, z: p.z || 0, visibility: p.visibility };
+  });
+}
+
 /* ---------- 判定：只看"该在框里的部位在不在框里" ----------
    不再算关节角，也不再有"看不清就放过"—— 看不见就是不能确认，就是不合格。 */
 function judgeFrame(pose, st, fr) {
-  // ① 肩、髋、膝：必须看见，且在框内
+  // ① 先看距离：人挪近了会顺带把部位带出框，先说"太近"比报部位更准
+  const swNow = Math.abs(st[11].x - st[12].x);
+  if (fr.sw > 0.01 && st[11] && st[12] && st[11].visibility > 0.5 && st[12].visibility > 0.5) {
+    if (swNow < fr.sw * SHRINK_LIMIT) return { ok: false, level: "aim", msg: "离太远了，靠近一点" };
+    if (swNow > fr.sw * 1.28) return { ok: false, level: "aim", msg: "离太近了，往后退" };
+  }
+
+  // ② 肩、髋、膝：必须看见，且在框内
   for (const i of MUST_PTS) {
-    const p = st[i];
+const p = st[i];
     if (!p || (p.visibility !== undefined && p.visibility < 0.55)) {
       return { ok: false, level: "aim", msg: `看不见你的${PT_NAME[i]}` };
-}
+    }
     if (!rectHit(fr, p.x, p.y)) {
       return { ok: false, level: "bad", msg: `${PT_NAME[i]}出框了，收回来` };
     }
@@ -2075,15 +2108,6 @@ function judgeFrame(pose, st, fr) {
     if (!rectHit(fr, p.x, p.y)) return { ok: false, level: "bad", msg: "手臂超出框了，收回身体两侧" };
   }
 
-  // ④ 防退远：肩到膝的投影不能比锁定时小三成以上
-  const sy = (st[11].y + st[12].y) / 2, ky = (st[25].y + st[26].y) / 2;
-  const span = ky - sy;
-  if (fr.span0 && span < fr.span0 * SHRINK_LIMIT) {
-    return { ok: false, level: "aim", msg: "离太远了，靠近一点" };
-  }
-  if (fr.span0 && span > fr.span0 * 1.25) {
-    return { ok: false, level: "aim", msg: "离太近了，往后退" };
-  }
   return { ok: true };
 }
 
@@ -2092,11 +2116,10 @@ function buildFrame(pose, samples) {
   const med = (arr) => { const v = arr.slice().sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
   const sx = med(samples.map((s) => (s[11].x + s[12].x) / 2));
   const hx = med(samples.map((s) => (s[23].x + s[24].x) / 2));
-const sy = med(samples.map((s) => (s[11].y + s[12].y) / 2));
+  const sy = med(samples.map((s) => (s[11].y + s[12].y) / 2));
   const ky = med(samples.map((s) => (s[25].y + s[26].y) / 2));
   const sw = med(samples.map((s) => Math.abs(s[11].x - s[12].x)));
-
-  let bot = ky;
+let bot = ky;
   if (pose === "kneel") {
     const ankles = samples.filter((s) => s[27] && s[28] && s[27].visibility > 0.5 && s[28].visibility > 0.5);
     bot = ankles.length >= 4 ? med(ankles.map((s) => (s[27].y + s[28].y) / 2)) + sw * 0.10 : ky + sw * 0.95;
@@ -2120,11 +2143,11 @@ const POSE_GH2 = "https://fastly.jsdelivr.net/gh/1653571986-lgtm/date@main";
 const POSE_ASSETS = {
   bundles: [
     POSE_GH + "/vision_bundle.mjs",
-POSE_GH2 + "/vision_bundle.mjs",
+    POSE_GH2 + "/vision_bundle.mjs",
     "./vision_bundle.mjs",
     "./pose-model/vision_bundle.mjs",
     "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
-  ],
+],
   wasm: [
     POSE_GH,
     POSE_GH2,
@@ -2150,12 +2173,12 @@ function setPoseStatus(state) {
   const el = $("#poseStatus");
   const retry = $("#poseRetryBtn");
   if (!el) return;
-if (state === "loading") {
+  if (state === "loading") {
     el.className = "pose-status";
     el.textContent = "正在加载识别引擎…";
     if (retry) retry.classList.add("hidden");
   } else if (state === "ok") {
-    el.className = "pose-status ok";
+el.className = "pose-status ok";
     el.textContent = "姿态识别已启用";
     if (retry) retry.classList.add("hidden");
   } else {
@@ -2184,13 +2207,13 @@ async function ensurePoseLandmarker() {
   for (const url of POSE_ASSETS.bundles) {
     try { vision = await import(url); break; }
     catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败"; console.warn("识别组件加载失败：", url); }
-}
+  }
   if (!vision) { setPoseStatus("warn"); throw new Error(poseLastError || "识别组件加载失败"); }
 
   let lastErr = null;
   for (const dir of POSE_ASSETS.wasm) {
     const local = !/^https?:/i.test(dir);
-    const probe = `${dir === "." ? "./" : dir + "/"}vision_wasm_internal.js`;
+const probe = `${dir === "." ? "./" : dir + "/"}vision_wasm_internal.js`;
     // 同源目录先确认加载器存在，否则直接跳过，避免走到后面才 404
     if (local && !(await assetExists(probe))) {
       console.warn("跳过不存在的引擎目录：", probe);
@@ -2211,13 +2234,13 @@ async function ensurePoseLandmarker() {
             runningMode: "VIDEO",
             numPoses: 1,
             minPoseDetectionConfidence: 0.55,
-minPosePresenceConfidence: 0.5,
+            minPosePresenceConfidence: 0.5,
             minTrackingConfidence: 0.5
           });
           setPoseStatus("ok");
           poseLastError = "";
           return poseTracker;
-        } catch (e) {
+} catch (e) {
           lastErr = e;
           console.warn("模型加载失败：", modelPath, delegate, e && e.message);
         }
@@ -2244,12 +2267,12 @@ function updatePoseUI() {
 
 async function capturePosePhoto() {
   const run = poseRun;
-const video = $("#poseVideo");
+  const video = $("#poseVideo");
   if (!run || !video || !video.videoWidth) return;
   const w = 400;
   const h = Math.round((w * video.videoHeight) / video.videoWidth);
   const c = document.createElement("canvas");
-  c.width = w; c.height = h;
+c.width = w; c.height = h;
   const ctx = c.getContext("2d");
   ctx.translate(w, 0);
   ctx.scale(-1, 1);   // 镜像，和自拍视角一致
@@ -2272,24 +2295,26 @@ async function startPoseSession(id) {
   const t = postureTasks[id];
   if (!t) return toast("任务不存在，请刷新", "err");
   if (t.result) return toast("该任务已结束", "err");
-const total = Number(t.minutes) * 60;
+
+  const total = Number(t.minutes) * 60;
   poseRun = {
     id, task: t, remain: total, total,
     last: performance.now(), lastDet: 0, violations: 0, badSince: 0, noPersonSince: 0,
     seen: false, inFrame: true, sat: 0, fr: null, judge: null,
-    sm: null, phase: "aim", buf: [], aimStart: 0, tipState: "", okAt: 0,
+sm: null, phase: "aim", buf: [], aimStart: 0, tipState: "", okAt: 0,
     counted: false, captured: false, ended: false
   };
 
   $("#poseOverlay").classList.remove("hidden");
   $("#poseTitle").textContent = `${POSE_LABEL[t.pose] || "姿态"} · 保持 ${t.minutes} 分钟`;
   $("#posePrompt").classList.add("hidden");
-  renderPoseFrame(t.pose);
+  $("#poseFrame").classList.add("hidden");   // 框要等对准锁定后才画
+  $("#poseFrameLabel").classList.add("hidden");
   updatePoseUI();
 
   try {
     poseStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } },
       audio: false
     });
   } catch (e) {
@@ -2301,11 +2326,11 @@ const total = Number(t.minutes) * 60;
   const video = $("#poseVideo");
   video.srcObject = poseStream;
   try { await video.play(); } catch (e) {}
-addLog("开始姿态保持", `${POSE_LABEL[t.pose] || "姿态"} ${t.minutes} 分钟`);
+  addLog("开始姿态保持", `${POSE_LABEL[t.pose] || "姿态"} ${t.minutes} 分钟`);
 
   try { await ensurePoseLandmarker(); }
   catch (e) { console.warn("姿态模型加载失败", e); toast("姿态识别未启动，当前仅计时", "err"); }
-  if (!poseRun || poseRun.ended) { stopPoseStream(); return; }
+if (!poseRun || poseRun.ended) { stopPoseStream(); return; }
 
   poseRun.last = performance.now();
   const loop = () => {
@@ -2325,13 +2350,13 @@ addLog("开始姿态保持", `${POSE_LABEL[t.pose] || "姿态"} ${t.minutes} 分
           const wl0 = (r.worldLandmarks && r.worldLandmarks[0]) || null;
           poseRun.sm = smoothLM(poseRun.sm, lm0, .55);     // 2D 给框线用
           poseRun.wsm = wl0 ? smoothLM(poseRun.wsm, wl0, .55) : null;  // 3D 给姿态判定用
-const lm = poseRun.sm;
+          const lm = poseRun.sm;
 
           const st = toStage(lm, stageMap(video));
 
           // ---------- 阶段一：对准，量出框，之后框就锁死 ----------
           if (poseRun.phase === "aim") {
-            if (!poseRun.aimStart) poseRun.aimStart = now;
+if (!poseRun.aimStart) poseRun.aimStart = now;
             const ready = MUST_PTS.every((i) => st[i] && (st[i].visibility === undefined || st[i].visibility >= 0.55));
             if (!ready) {
               poseRun.buf.length = 0;
@@ -2343,11 +2368,11 @@ const lm = poseRun.sm;
               const forced = now - poseRun.aimStart > 45000;
               const tryLock = poseRun.buf.length >= AIM_FRAMES || (forced && poseRun.buf.length >= 6);
               const cand = tryLock ? buildFrame(poseRun.task.pose, poseRun.buf.slice(-Math.max(6, Math.min(AIM_FRAMES, poseRun.buf.length)))) : null;
-if (cand && (cand.bot - cand.top > 0.93 || cand.half * 2 > 0.95)) {
+              if (cand && (cand.bot - cand.top > 0.93 || cand.half * 2 > 0.95)) {
                 // 框比画面还大 = 人贴太近，退到能装下再说
                 poseRun.buf.length = 0;
                 tip("aim", "往后退，整个人要装进画面");
-                poseRun.tipState = "aim";
+poseRun.tipState = "aim";
               } else if (cand) {
                 const n = Math.max(6, Math.min(AIM_FRAMES, poseRun.buf.length));
                 poseRun.fr = cand;
@@ -2356,6 +2381,7 @@ if (cand && (cand.bot - cand.top > 0.93 || cand.half * 2 > 0.95)) {
                 poseRun.tipState = "recover";
                 poseRun.okAt = now;
                 renderPoseFrame(poseRun.fr, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
+                $("#poseStatus").classList.add("hidden");   // 跑起来就不用再挂着状态条
                 tip("ok", "位置锁定，开始");
               } else {
                 const left = Math.max(1, Math.ceil((AIM_FRAMES - poseRun.buf.length) / 8));
@@ -2366,15 +2392,21 @@ if (cand && (cand.bot - cand.top > 0.93 || cand.half * 2 > 0.95)) {
             poseRun.seen = true;
           } else {
             // ---------- 阶段二：只看该在框里的部位在不在框里 ----------
-const j = judgeFrame(poseRun.task.pose, st, poseRun.fr);
+            const j = judgeFrame(poseRun.task.pose, st, poseRun.fr);
             poseRun.judge = j;
-            poseRun.sat = Math.max(-3, Math.min(4, (poseRun.sat || 0) + (j.ok ? -1 : 1)));
+poseRun.sat = Math.max(-3, Math.min(4, (poseRun.sat || 0) + (j.ok ? -1 : 1)));
             poseRun.seen = true;
           }
         } else {
           poseRun.seen = false;
         }
-      } catch (e) { /* 单帧异常忽略 */ }
+      } catch (e) {
+        // 只报第一次，避免每帧刷屏；否则出错时会静默卡在"看不见人"
+        if (!poseRun.detErr) {
+          poseRun.detErr = String((e && e.message) || e);
+          console.warn("姿态检测异常：", poseRun.detErr);
+        }
+      }
     }
 
     // 连续 3 帧（约 360ms）才认定出框，单帧抖动不表
@@ -2390,9 +2422,15 @@ const j = judgeFrame(poseRun.task.pose, st, poseRun.fr);
         poseRun.noPersonSince = 0;
       } else if (bad) {
         poseRun.noPersonSince = 0;
-        tip("bad", (poseRun.judge && poseRun.judge.msg) || "回到框里");
+const want = (poseRun.judge && poseRun.judge.msg) || "回到框里";
+        if (want !== poseRun.msgShown) {
+          poseRun.msgCnt = (poseRun.msgCnt || 0) + 1;
+          if (poseRun.msgCnt >= 3) { poseRun.msgShown = want; poseRun.msgCnt = 0; }
+        } else { poseRun.msgCnt = 0; }
+        const lv = poseRun.judge && poseRun.judge.level === "aim" ? "aim" : "bad";
+        tip(lv, poseRun.msgShown || want);
         poseRun.tipState = "bad";
-if (!poseRun.badSince) poseRun.badSince = now;
+        if (!poseRun.badSince) poseRun.badSince = now;
         // 持续满 2 秒才记一次违规，避免抖动狂记
         if (now - poseRun.badSince > 2000 && !poseRun.counted) {
           poseRun.counted = true;
@@ -2404,7 +2442,7 @@ if (!poseRun.badSince) poseRun.badSince = now;
         if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
         if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", "很好，保持住"); }
         else if (now - poseRun.okAt > 1200) hideTip();
-        // 姿势合格才走表
+// 姿势合格才走表
         poseRun.remain = Math.max(0, poseRun.remain - dt);
         updatePoseUI();
         if (poseRun.remain <= 10 && !poseRun.captured) { poseRun.captured = true; capturePosePhoto(); }
@@ -2419,7 +2457,7 @@ if (!poseRun.badSince) poseRun.badSince = now;
 
 function stopPoseStream() {
   if (poseRAF) { cancelAnimationFrame(poseRAF); poseRAF = null; }
-if (poseStream) {
+  if (poseStream) {
     poseStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
     poseStream = null;
   }
@@ -2439,8 +2477,7 @@ async function finishPoseSession(done) {
   if (!run || run.ended) return;
   run.ended = true;
   stopPoseStream();
-
-  const heldSec = Math.max(0, run.total - run.remain);
+const heldSec = Math.max(0, run.total - run.remain);
   const n = postureNet(run.task.plus, run.violations);
   const time = nowHHmm();
 
@@ -2456,7 +2493,7 @@ async function finishPoseSession(done) {
         time, ts: Date.now()
       });
       if (n.net !== 0) await updateScore(n.net);
-addLog("完成姿态保持", `${POSE_LABEL[run.task.pose] || "姿态"} ${run.task.minutes} 分钟 · 超出 ${run.violations} 次 · 结算 ${n.net >= 0 ? "+" : ""}${n.net} 分`);
+      addLog("完成姿态保持", `${POSE_LABEL[run.task.pose] || "姿态"} ${run.task.minutes} 分钟 · 超出 ${run.violations} 次 · 结算 ${n.net >= 0 ? "+" : ""}${n.net} 分`);
       toast(`姿态完成，结算 ${n.net >= 0 ? "+" : ""}${n.net} 分`, n.net >= 0 ? "ok" : "err");
     } catch (e) {
       toast("成绩保存失败", "err");
@@ -2469,7 +2506,7 @@ addLog("完成姿态保持", `${POSE_LABEL[run.task.pose] || "姿态"} ${run.tas
         violations: run.violations,
         net: 0,
         time, ts: Date.now()
-      });
+});
       addLog("中止姿态保持", `${POSE_LABEL[run.task.pose] || "姿态"} · 已保持 ${Math.round(heldSec / 60)} 分钟`);
       toast("已中止，本段不计分", "err");
     } catch (e) {}
@@ -2486,6 +2523,7 @@ let focusInterval = null;
 let focusRemainSeconds = 0;
 let focusMinutes = 0;
 let focusActive = false;
+
 function startFocus() {
   const minStr = prompt("请输入专注时间（分钟）：", "25");
   if (!minStr) return;
@@ -2504,7 +2542,7 @@ function startFocus() {
   if (focusInterval) clearInterval(focusInterval);
   focusInterval = setInterval(() => {
     focusRemainSeconds--;
-    updateFocusDisplay();
+updateFocusDisplay();
     if (focusRemainSeconds <= 0) {
       endFocus(true);
     }
@@ -2539,7 +2577,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 /* ============================================================
-   DOM 端功能
+DOM 端功能
    ============================================================ */
 function resetDailyForm() {
   $("#dEditId").value = "";
@@ -2552,7 +2590,7 @@ function resetDailyForm() {
 }
 function resetAchForm() {
   $("#aEditId").value = "";
-$("#aName").value = ""; $("#aDesc").value = "";
+  $("#aName").value = ""; $("#aDesc").value = "";
   $("#aPlus").value = "50";
   $("#aCondType").value = "manual";
   $("#aCondValue").value = "0";
@@ -2567,7 +2605,6 @@ function fillLimitInputsFromDeadline(deadline) {
   $("#dHours").value = String(h);
   $("#dMins").value = String(Math.min(59, m));
 }
-
 function initDomHandlers() {
   if (!isDom) return;
 
@@ -2584,7 +2621,7 @@ function initDomHandlers() {
   };
 
   $("#dType").onchange = (e) => {
-if (e.target.value === 'limited') {
+    if (e.target.value === 'limited') {
       $("#dLimitWrap").classList.remove("hidden");
     } else {
       $("#dLimitWrap").classList.add("hidden");
@@ -2601,7 +2638,7 @@ if (e.target.value === 'limited') {
     const type = $("#dType").value;
     const plus = Number($("#dPlus").value) || 0;
     const minus = Number($("#dMinus").value) || 0;
-    const prev = editId ? currentDaily[editId] : null;
+const prev = editId ? currentDaily[editId] : null;
     
     if (!name) return toast("请填写任务名称", "err");
     if (plus < 0 || minus < 0) return toast("分数不能为负数", "err");
@@ -2614,7 +2651,7 @@ if (e.target.value === 'limited') {
       const ms = (h * 3600000) + (m * 60000);
       if (ms > 0) {
         deadline = Date.now() + ms;
-} else if (prev && prev.deadline) {
+      } else if (prev && prev.deadline) {
         deadline = prev.deadline;
       } else {
         return toast("限时时间必须大于0", "err");
@@ -2633,7 +2670,7 @@ if (e.target.value === 'limited') {
         data.submission = null;
         await set(push(dailyRef()), data);
         await addLog("发布任务", name);
-        toast("任务已发布", "ok");
+toast("任务已发布", "ok");
       }
       resetDailyForm();
     } catch (e) { toast("操作失败：" + e.message, "err"); }
@@ -2647,7 +2684,7 @@ if (e.target.value === 'limited') {
     const condType = $("#aCondType").value || "manual";
     const condValue = Number($("#aCondValue").value) || 0;
     if (!name) return toast("请填写成就名称", "err");
-if (condType !== "manual" && condValue <= 0) return toast("自动达成需要填写大于0的目标值", "err");
+    if (condType !== "manual" && condValue <= 0) return toast("自动达成需要填写大于0的目标值", "err");
     
     try {
       if (editId) {
@@ -2660,7 +2697,7 @@ if (condType !== "manual" && condValue <= 0) return toast("自动达成需要填
         toast("成就已添加", "ok");
       }
       resetAchForm();
-      checkAutoAchievements();
+checkAutoAchievements();
     } catch (e) { toast("操作失败：" + e.message, "err"); }
   };
 
@@ -2674,7 +2711,7 @@ if (condType !== "manual" && condValue <= 0) return toast("自动达成需要填
     $("#evalEditor").classList.add("hidden");
     $("#evalView").classList.remove("hidden");
     $("#evalEditWrap").classList.remove("hidden");
-};
+  };
   $("#evalSave").onclick = async () => {
     const text = $("#evalInput").value.trim();
     if (!text) return toast("评价内容不能为空", "err");
@@ -2689,7 +2726,7 @@ if (condType !== "manual" && condValue <= 0) return toast("自动达成需要填
   };
 
   $("#clearLogBtn").onclick = async () => {
-    if (!confirm("确定要清除当天的所有操作日志吗？")) return;
+if (!confirm("确定要清除当天的所有操作日志吗？")) return;
     try {
       await remove(logsRef());
       toast("日志已清除", "ok");
@@ -2705,7 +2742,8 @@ if (condType !== "manual" && condValue <= 0) return toast("自动达成需要填
       const datesData = snap.val() || {};
       let count = 0;
       const updates = {};
-const strip = (sub, path) => {
+
+      const strip = (sub, path) => {
         if (!sub) return;
         if (sub.image) { updates[`${path}/image`] = null; count++; }
         if (sub.imageId) { updates[`${path}/imageId`] = null; count++; }
@@ -2719,7 +2757,7 @@ const strip = (sub, path) => {
       });
       
       const achSnap = await get(ref(db, 'global/achievements'));
-      const achData = achSnap.val() || {};
+const achData = achSnap.val() || {};
       Object.keys(achData).forEach(achId => {
         const a = achData[achId] || {};
         strip(a.submission, `global/achievements/${achId}/submission`);
@@ -2730,7 +2768,7 @@ const strip = (sub, path) => {
       });
 
       // 图片本体单独存放在 global/images，一并清空
-const imgSnap = await get(ref(db, 'global/images'));
+      const imgSnap = await get(ref(db, 'global/images'));
       const hasImgs = imgSnap.exists();
       if (hasImgs) updates['global/images'] = null;
       
@@ -2747,7 +2785,7 @@ const imgSnap = await get(ref(db, 'global/images'));
   $("#cleanOldDataBtn").onclick = async () => {
     if (!confirm("确定要清理 30 天前的所有数据吗？\n（包含任务、日志、定位、评价等，清理后不可恢复）")) return;
     toast("正在清理，请稍候...", "ok");
-    try {
+try {
       const snap = await get(ref(db, 'dates'));
       const datesData = snap.val() || {};
       const today = new Date(todayKey());
@@ -2760,7 +2798,7 @@ const imgSnap = await get(ref(db, 'global/images'));
         if (diffDays > 30) {
           updates[`dates/${dateKey}`] = null;
           count++;
-}
+        }
       });
       
       if (count > 0) {
@@ -2782,8 +2820,7 @@ const imgSnap = await get(ref(db, 'global/images'));
   };
   
   $("#domWarnCancel").onclick = () => $("#domWarnDialog").close();
-  
-  $("#domWarnSend").onclick = async () => {
+$("#domWarnSend").onclick = async () => {
     const text = $("#domWarnText").value.trim();
     const requireText = $("#domWarnSign").value.trim();
     const duration = Number($("#domWarnDuration").value) || 60;
@@ -2796,7 +2833,7 @@ const imgSnap = await get(ref(db, 'global/images'));
         requireText,
         duration,
         penalty,
-ts: Date.now(), 
+        ts: Date.now(), 
         id: Math.random().toString(36).slice(2) 
       });
       await addLog("发送警告", text.slice(0, 50));
@@ -2816,7 +2853,7 @@ ts: Date.now(),
   // 管理商城
   $("#manageStoreBtn").onclick = () => {
     $("#sItemName").value = "";
-    $("#sItemCost").value = "50";
+$("#sItemCost").value = "50";
     $("#sItemDesc").value = "";
     openDialog($("#domStoreDialog"));
   };
@@ -2829,7 +2866,7 @@ ts: Date.now(),
     if (!canvas) return;
     try {
       const a = document.createElement("a");
-a.download = `quest-report-${todayKey()}.png`;
+      a.download = `quest-report-${todayKey()}.png`;
       a.href = canvas.toDataURL("image/png");
       a.click();
       toast("图片已生成", "ok");
@@ -2845,7 +2882,7 @@ a.download = `quest-report-${todayKey()}.png`;
     if (!(plus > 0)) return toast("奖励分数需大于 0", "err");
     try {
       await set(push(posturesRef()), { pose, minutes, plus, createdAt: Date.now(), result: null });
-      await addLog("发布姿态任务", `${POSE_LABEL[pose] || "姿态"} ${minutes} 分钟（奖励 +${plus}）`);
+await addLog("发布姿态任务", `${POSE_LABEL[pose] || "姿态"} ${minutes} 分钟（奖励 +${plus}）`);
       toast("姿态任务已发布", "ok");
     } catch (e) { toast("发布失败", "err"); }
   };
@@ -2855,7 +2892,7 @@ a.download = `quest-report-${todayKey()}.png`;
     const cost = Number($("#sItemCost").value);
     const desc = $("#sItemDesc").value.trim();
     if (!name) return toast("请填写商品名称", "err");
-if (isNaN(cost) || cost <= 0) return toast("积分必须大于0", "err");
+    if (isNaN(cost) || cost <= 0) return toast("积分必须大于0", "err");
 
     try {
       await set(push(storeItemsRef()), { name, cost, desc, createdAt: Date.now() });
@@ -2873,7 +2910,7 @@ if (isNaN(cost) || cost <= 0) return toast("积分必须大于0", "err");
 function openSubApplyDialog(type, id) {
   if (isDom) return;
   if (frozen) return toast("面板已冻结", "err");
-  if (!isToday()) return toast("只能对今天的数据提交申请", "err");
+if (!isToday()) return toast("只能对今天的数据提交申请", "err");
 
   if (type === 'daily') {
     const t = currentDaily[id];
@@ -2885,7 +2922,7 @@ function openSubApplyDialog(type, id) {
     const a = currentAch[id];
     if (!a) return toast("成就不存在或已被删除", "err");
     if (achSubmission(a) && achSubmission(a).status === 'approved') return toast("该成就已经达成", "err");
-}
+  }
 
   currentApplyType = type;
   currentApplyId = id;
@@ -2906,7 +2943,7 @@ async function submitSubApply() {
   if (!isToday()) return toast("只能对今天的数据提交申请", "err");
 
   const text = $("#subApplyText").value.trim();
-  if (!text) return toast("请填写申请说明", "err");
+if (!text) return toast("请填写申请说明", "err");
 
   const btn = $("#subApplySend");
   if (btn.disabled) return;
@@ -2921,7 +2958,7 @@ async function submitSubApply() {
     if (currentApplyType === "daily") {
       const t = currentDaily[currentApplyId];
       if (!t) throw new Error("任务已被删除");
-if (t.type === 'limited' && Date.now() > Number(t.deadline || 0)) throw new Error("任务已超时，无法申请");
+      if (t.type === 'limited' && Date.now() > Number(t.deadline || 0)) throw new Error("任务已超时，无法申请");
       await set(ref(db, `${dateRoot()}/dailyTasks/${currentApplyId}/submission`), payload);
       await addLog("申请完成任务", t.name || "");
     } else {
@@ -2930,7 +2967,7 @@ if (t.type === 'limited' && Date.now() > Number(t.deadline || 0)) throw new Erro
       if (achSubmission(a) && achSubmission(a).status === 'approved') throw new Error("该成就已经达成");
       payload.date = selectedDate;
       await set(ref(db, `global/achievements/${currentApplyId}/submission`), payload);
-      await addLog("申请达成成就", a.name || "");
+await addLog("申请达成成就", a.name || "");
     }
     toast("申请已提交", "ok");
     $("#subApplyDialog").close();
@@ -2947,7 +2984,7 @@ function compressImage(file, maxWidth = 640, quality = 0.55) {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (e) => {
-const img = new Image();
+      const img = new Image();
       img.src = e.target.result;
       img.onload = () => {
         const canvas = document.createElement("canvas");
@@ -2962,7 +2999,7 @@ const img = new Image();
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL("image/jpeg", quality));
-      };
+};
       img.onerror = () => reject(new Error("图片解析失败"));
     };
     reader.onerror = () => reject(new Error("图片读取失败"));
@@ -2978,7 +3015,7 @@ function initSubHandlers() {
     if (!text) return toast("留言不能为空", "err");
     try {
       await push(globalConfessionsRef(), { text, time: nowHHmm(), ts: Date.now() });
-input.value = "";
+      input.value = "";
       toast("已发送", "ok");
     } catch(e) { toast("发送失败", "err"); }
   };
@@ -2998,7 +3035,7 @@ input.value = "";
     try {
       const base64 = await compressImage(file);
       if (base64.length > 1500000) throw new Error("图片压缩后仍然过大");
-      currentBase64Image = base64;
+currentBase64Image = base64;
       $("#subImgPreview").src = base64;
       $("#subImgPreview").classList.remove("hidden");
     } catch (err) {
@@ -3011,7 +3048,7 @@ input.value = "";
   };
 
   $("#subApplyCancel").onclick = () => $("#subApplyDialog").close();
-$("#subApplySend").onclick = submitSubApply;
+  $("#subApplySend").onclick = submitSubApply;
 
   $("#poseStopBtn").onclick = () => {
     if (!poseRun) return;
@@ -3035,7 +3072,7 @@ $("#subApplySend").onclick = submitSubApply;
     }
   };
   $("#finishFocusBtn").onclick = async () => {
-    $("#focusDone").classList.add("hidden");
+$("#focusDone").classList.add("hidden");
     $("#focusIdle").classList.remove("hidden");
     await bumpStats("focusMinutes", focusMinutes);
     await addLog("完成专注", `专注了 ${focusMinutes} 分钟`);
@@ -3046,7 +3083,7 @@ $("#subApplySend").onclick = submitSubApply;
     btn.onclick = async () => {
       if (frozen) return toast("面板已冻结", "err");
       if (!isToday()) return toast("只能给今天打卡，请先回到今天", "err");
-const m = btn.dataset.mood;
+      const m = btn.dataset.mood;
       if (m === currentMood) return;
       try {
         await set(moodRef(), { mood: m, time: nowHHmm(), ts: Date.now() });
@@ -3064,7 +3101,7 @@ async function domReview(type, id, action, reason = "") {
   const isDaily = type === "daily";
   const lockKey = `${type}:${id}`;
   if (reviewLocks.has(lockKey)) return;      // 防连点重复计分
-  reviewLocks.add(lockKey);
+reviewLocks.add(lockKey);
 
   const targetRef = isDaily
     ? ref(db, `${dateRoot()}/dailyTasks/${id}/submission`)
@@ -3077,7 +3114,7 @@ async function domReview(type, id, action, reason = "") {
     const name = target.name || "";
 
     if (!sub) throw new Error("申请记录不存在");
-if (sub.status === "approved") throw new Error("该申请已通过，不能重复操作");
+    if (sub.status === "approved") throw new Error("该申请已通过，不能重复操作");
 
     if (action === "approve") {
       await update(targetRef, { status: "approved", reason: "" });
@@ -3092,7 +3129,7 @@ if (sub.status === "approved") throw new Error("该申请已通过，不能重�
       if (!r) throw new Error("驳回需要填写理由");
       await update(targetRef, { status: "rejected", reason: r });
       await addLog("驳回" + (isDaily ? "任务" : "成就"), `${name}（理由：${r}）`);
-    } else if (action === "fail") {
+} else if (action === "fail") {
       if (!isDaily) throw new Error("成就不能判不合格");
       await update(targetRef, { status: "failed", reason: "" });
       await addLog("判定不合格", name);
@@ -3103,7 +3140,7 @@ if (sub.status === "approved") throw new Error("该申请已通过，不能重�
     toast("操作成功", "ok");
   } catch (e) {
     toast("审核失败：" + (e.message || "请重试"), "err");
-} finally {
+  } finally {
     reviewLocks.delete(lockKey);
   }
 }
@@ -3127,7 +3164,7 @@ document.addEventListener("click", async (e) => {
     if (!isSub) return;
     if (frozen) return toast("面板已冻结", "err");
     const item = storeItems[id];
-    if (!item) return toast("商品不存在", "err");
+if (!item) return toast("商品不存在", "err");
     if (currentScore < item.cost) return toast("积分不足", "err");
     const text = prompt(`确认兑换【${item.name}】吗？\n将消耗 ${item.cost} 积分。\n\n附言（选填）：`);
     if (text === null) return;
@@ -3138,7 +3175,7 @@ document.addEventListener("click", async (e) => {
         cost: item.cost,
         text: text.trim(),
         status: 'pending',
-time: nowHHmm(),
+        time: nowHHmm(),
         ts: Date.now(),
         role: 'sub'
       });
@@ -3160,7 +3197,7 @@ time: nowHHmm(),
       if (t.photoId) await remove(ref(db, `global/images/${t.photoId}`));
       await remove(ref(db, `${dateRoot()}/postures/${id}`));
       await addLog("删除姿态任务", `${POSE_LABEL[t.pose] || "姿态"} ${t.minutes || ""} 分钟`);
-      toast("已删除", "ok");
+toast("已删除", "ok");
     } catch (e) { toast("删除失败", "err"); }
     return;
   }
@@ -3170,7 +3207,7 @@ time: nowHHmm(),
     const t = postureTasks[id] || {};
     try {
       if (t.photoId) { await remove(ref(db, `global/images/${t.photoId}`)); imageCache.delete(t.photoId); }
-await update(ref(db, `${dateRoot()}/postures/${id}`), { photoId: null, photoTime: null });
+      await update(ref(db, `${dateRoot()}/postures/${id}`), { photoId: null, photoTime: null });
       await addLog("删除抓拍照片", "释放存储空间");
       toast("照片已删除", "ok");
     } catch (e) { toast("删除失败", "err"); }
@@ -3187,7 +3224,7 @@ await update(ref(db, `${dateRoot()}/postures/${id}`), { photoId: null, photoTime
     const bar = document.querySelector(`[data-reason-for="${id}"]`);
     if (!bar) return;
     const willOpen = bar.classList.contains("hidden");
-    // 同时只展开一个驳回面板
+// 同时只展开一个驳回面板
     document.querySelectorAll("[data-reason-for]").forEach((el) => el.classList.add("hidden"));
     if (willOpen) {
       bar.classList.remove("hidden");
@@ -3195,7 +3232,7 @@ await update(ref(db, `${dateRoot()}/postures/${id}`), { photoId: null, photoTime
       rejectDraft = "";
       const input = bar.querySelector(`[data-reason-input="${id}"]`);
       if (input) { input.value = ""; input.focus(); }
-} else {
+    } else {
       rejectOpenId = null;
       rejectDraft = "";
     }
@@ -3219,7 +3256,7 @@ await update(ref(db, `${dateRoot()}/postures/${id}`), { photoId: null, photoTime
 
   if (act === "del-confession") {
     if (!confirm("确定要删除这条告白留言吗？")) return;
-    await remove(ref(db, `global/confessions/${id}`));
+await remove(ref(db, `global/confessions/${id}`));
     toast("已删除", "ok");
     return;
   }
@@ -3229,7 +3266,7 @@ await update(ref(db, `${dateRoot()}/postures/${id}`), { photoId: null, photoTime
     if (!confirm("确定要下架该商品吗？SUB端将无法再看到并兑换。")) return;
     await remove(ref(db, `global/store/items/${id}`));
     await addLog("下架商品", storeItems[id]?.name || "");
-toast("已下架", "ok");
+    toast("已下架", "ok");
     return;
   }
   if (act === "approve-order") {
@@ -3248,7 +3285,7 @@ toast("已下架", "ok");
     if (!order || order.status !== 'pending') return;
     await update(ref(db, `global/store/orders/${id}`), { status: 'rejected' });
     await addLog("拒绝兑换", order.itemName);
-    toast("已拒绝订单", "ok");
+toast("已拒绝订单", "ok");
     return;
   }
   if (act === "del-order") {
@@ -3261,7 +3298,7 @@ toast("已下架", "ok");
   if (act === "edit-daily") {
     const t = currentDaily[id];
     if (!t) return toast("任务不存在，请刷新", "err");
-$("#dEditId").value = id;
+    $("#dEditId").value = id;
     $("#dName").value = t.name; $("#dDesc").value = t.desc || "";
     $("#dType").value = t.type || "daily";
     $("#dPlus").value = t.plus; $("#dMinus").value = t.minus;
@@ -3278,7 +3315,7 @@ $("#dEditId").value = id;
   }
   if (act === "del-daily") {
     if (!confirm("确定要删除此任务吗？相关申请记录也会被清空。")) return;
-    await remove(ref(db, `${dateRoot()}/dailyTasks/${id}`));
+await remove(ref(db, `${dateRoot()}/dailyTasks/${id}`));
     await addLog("删除任务", currentDaily[id]?.name || "");
     toast("已删除", "ok");
   }
@@ -3288,7 +3325,7 @@ $("#dEditId").value = id;
     if (!a) return toast("成就不存在，请刷新", "err");
     $("#aEditId").value = id;
     $("#aName").value = a.name; $("#aDesc").value = a.desc || "";
-$("#aPlus").value = a.plus;
+    $("#aPlus").value = a.plus;
     $("#aCondType").value = a.condType || "manual";
     $("#aCondValue").value = a.condValue || 0;
     $("#aAddBtn").textContent = "保存修改";
@@ -3315,7 +3352,7 @@ function stopWarningEffects() {
   if (vibrateInterval) { clearInterval(vibrateInterval); vibrateInterval = null; }
   try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
   const card = $("#warnCard");
-if (card) card.classList.remove("shake-active");
+  if (card) card.classList.remove("shake-active");
 }
 
 function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0) {
@@ -3338,7 +3375,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   if (currentSignTarget) {
     signBox.classList.remove("hidden");
     signTargetEl.textContent = currentSignTarget;
-    signInput.value = "";
+signInput.value = "";
     signInput.disabled = false;
     
     ackBtn.disabled = true;
@@ -3349,7 +3386,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
         isSigned = true;
         ackBtn.disabled = false;
         ackBtn.textContent = "我已收到主人的警告";
-} else {
+      } else {
         isSigned = false;
         ackBtn.disabled = true;
         ackBtn.textContent = "文字不匹配，请继续手打";
@@ -3377,8 +3414,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   timerEl.innerHTML = `${remain}<span>s</span>`;
 
   openDialog(dialog);
-
-  warnDialogTimer = setInterval(() => {
+warnDialogTimer = setInterval(() => {
     remain--;
     timerEl.innerHTML = `${Math.max(remain, 0)}<span>s</span>`;
     if (remain <= 0) {
@@ -3387,7 +3423,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
       timerEl.innerHTML = `已超时`;
       stopWarningEffects();          // 时间到就停掉声音震动，弹窗保留待确认
       handleTimeoutPenalty(warnId, penalty);
-}
+    }
   }, 1000);
 
   ackBtn.onclick = () => {
@@ -3415,7 +3451,7 @@ async function handleTimeoutPenalty(warnId, penalty) {
   if (isDom) return;
   if (!warnId || !penalty || Number(penalty) <= 0) return;
   const dialog = $("#warnDialog");
-  if (!dialog.open) return;   // 已被确认过就不罚
+if (!dialog.open) return;   // 已被确认过就不罚
   
   let penalized = [];
   try { penalized = JSON.parse(localStorage.getItem('penalized_warnings') || '[]'); } catch(e) {}
@@ -3425,7 +3461,8 @@ async function handleTimeoutPenalty(warnId, penalty) {
     await updateScore(-Number(penalty));
     await addLog("系统自动扣分", `警告超时未完成，扣除 ${penalty} 分`);
     await addPenalty();
-penalized.push(warnId);
+    
+    penalized.push(warnId);
     localStorage.setItem('penalized_warnings', JSON.stringify(penalized));
     
     toast(`警告超时，已自动扣除 ${penalty} 分`, "err");
@@ -3445,11 +3482,11 @@ function playWarningChime() {
       const t = ctx.currentTime + 0.05;
       [880, 660].forEach((freq, i) => {
         const osc = ctx.createOscillator(); const gain = ctx.createGain();
-        osc.type = "square"; osc.frequency.setValueAtTime(freq, t + i * 0.15);
+osc.type = "square"; osc.frequency.setValueAtTime(freq, t + i * 0.15);
         gain.gain.setValueAtTime(0.0001, t + i * 0.15);
         gain.gain.exponentialRampToValueAtTime(0.18, t + i * 0.15 + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.15 + 0.13);
-osc.connect(gain).connect(ctx.destination);
+        osc.connect(gain).connect(ctx.destination);
         osc.start(t + i * 0.15); osc.stop(t + i * 0.15 + 0.16);
         chimeOscillators.push(osc);
       });
@@ -3469,13 +3506,13 @@ function stopWarningChime() {
 function prevDateKey(key) {
   const d = new Date(key + "T00:00:00+08:00");
   d.setDate(d.getDate() - 1);
-  return new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d).replace(/\//g, "-");
+return new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d).replace(/\//g, "-");
 }
 
 async function bumpStats(field, delta) {
   if (!db || !delta) return;
   try { await set(ref(db, `global/stats/${field}`), increment(Number(delta) || 0)); }
-catch (e) { console.warn("统计更新失败", e); }
+  catch (e) { console.warn("统计更新失败", e); }
 }
 
 /* 当天所有任务都通过 → 连击 +1 */
@@ -3494,11 +3531,11 @@ async function checkDayComplete(dateKey) {
     const token = Date.now() + "-" + Math.random().toString(36).slice(2);
     const res = await runTransaction(globalStreakRef(), (cur) => {
       const c = cur || {};
-      if (c.lastDate === dateKey) return;                                  // 今天已计过
+if (c.lastDate === dateKey) return;                                  // 今天已计过
       const isNext = c.lastDate && c.lastDate === prevDateKey(dateKey);    // 紧接昨天
       if (c.lastDate && !isNext) return;                                   // 中间断过，不追补
       const days = (isNext ? Number(c.days) || 0 : 0) + 1;
-return { days, lastDate: dateKey, best: Math.max(Number(c.best) || 0, days), token };
+      return { days, lastDate: dateKey, best: Math.max(Number(c.best) || 0, days), token };
     });
     const saved = res.snapshot && res.snapshot.val();
     if (res.committed && saved && saved.token === token) {
@@ -3520,7 +3557,7 @@ async function breakStreakIfToday() {
 }
 
 function achProgress(a) {
-  const type = a.condType || "manual";
+const type = a.condType || "manual";
   if (type === "dailyCount") return statsData.dailyApproved;
   if (type === "streakDays") return streakData.days;
   if (type === "focusMinutes") return statsData.focusMinutes;
@@ -3530,7 +3567,7 @@ function achProgress(a) {
 const autoAchLock = new Set();
 async function checkAutoAchievements() {
   if (!db) return;
-const ids = Object.keys(currentAch || {});
+  const ids = Object.keys(currentAch || {});
   for (const id of ids) {
     const a = currentAch[id];
     if (!a) continue;
@@ -3548,7 +3585,7 @@ const ids = Object.keys(currentAch || {});
     try {
       const res = await runTransaction(ref(db, `global/achievements/${id}/submission`), (cur) => {
         if (cur && cur.status === "approved") return;
-        return {
+return {
           text: "条件已满足，系统自动达成",
           status: "approved",
           date: todayKey(),
@@ -3560,7 +3597,7 @@ const ids = Object.keys(currentAch || {});
       });
       const saved = res.snapshot && res.snapshot.val();
       if (res.committed && saved && saved.token === token) {
-await updateScore(Number(a.plus) || 0);
+        await updateScore(Number(a.plus) || 0);
         addLog("成就自动达成", a.name || "");
         toast(`🏆 成就解锁：${a.name || ""}`, "ok");
       }
@@ -3589,7 +3626,7 @@ async function openWeekReport() {
 
 async function drawWeekReport() {
   const canvas = $("#weekCanvas");
-  if (!canvas) return;
+if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const W = 520, H = 600, S = 2;
   ctx.setTransform(S, 0, 0, S, 0, 0);
@@ -3603,7 +3640,7 @@ async function drawWeekReport() {
   const base = todayKey();
   for (let i = 6; i >= 0; i--) {
     const d = new Date(base + "T00:00:00+08:00");
-d.setDate(d.getDate() - i);
+    d.setDate(d.getDate() - i);
     keys.push(new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d).replace(/\//g, "-"));
   }
 
@@ -3617,7 +3654,7 @@ d.setDate(d.getDate() - i);
     const total = list.length;
     const approved = list.filter((t) => t.submission && t.submission.status === "approved").length;
     return { key: k, total, approved, mood: (day.mood && day.mood.mood) || "" };
-  });
+});
 
   const totalTasks = rows.reduce((s, r) => s + r.total, 0);
   const totalApproved = rows.reduce((s, r) => s + r.approved, 0);
@@ -3627,7 +3664,7 @@ d.setDate(d.getDate() - i);
   ctx.textAlign = "left";
   ctx.fillStyle = "#e8eaf0";
   ctx.font = "bold 26px -apple-system, 'PingFang SC', sans-serif";
-ctx.fillText("本周回顾", 32, 52);
+  ctx.fillText("本周回顾", 32, 52);
   ctx.font = "12px -apple-system, 'PingFang SC', sans-serif";
   ctx.fillStyle = "#8b92a5";
   ctx.fillText(`${keys[0]}  →  ${keys[6]}`, 32, 74);
@@ -3645,14 +3682,14 @@ ctx.fillText("本周回顾", 32, 52);
   metrics.forEach((m, i) => {
     const w = 110, gap = 12, x = 32 + i * (w + gap), y = 104, h = 76;
     ctx.fillStyle = "#181b24";
-    roundRect(ctx, x, y, w, h, 10); ctx.fill();
+roundRect(ctx, x, y, w, h, 10); ctx.fill();
     ctx.strokeStyle = "#2a2f3d"; ctx.stroke();
     ctx.fillStyle = "#8b92a5";
     ctx.font = "11px -apple-system, 'PingFang SC', sans-serif";
     ctx.fillText(m.label, x + 12, y + 24);
     ctx.fillStyle = i === 1 ? "#22c55e" : "#6c8cff";
     ctx.font = "bold 21px -apple-system, 'PingFang SC', sans-serif";
-ctx.fillText(m.value, x + 12, y + 54);
+    ctx.fillText(m.value, x + 12, y + 54);
   });
 
   // 柱状图
@@ -3670,7 +3707,7 @@ ctx.fillText(m.value, x + 12, y + 54);
     roundRect(ctx, x, chartY - hAll, barW, Math.max(hAll, 3), 6); ctx.fill();
     if (hOk > 0) {
       ctx.fillStyle = "#22c55e";
-      roundRect(ctx, x, chartY - hOk, barW, hOk, 6); ctx.fill();
+roundRect(ctx, x, chartY - hOk, barW, hOk, 6); ctx.fill();
     }
     ctx.fillStyle = "#8b92a5";
     ctx.font = "10px -apple-system, 'PingFang SC', sans-serif";
@@ -3679,7 +3716,7 @@ ctx.fillText(m.value, x + 12, y + 54);
     if (r.total) {
       ctx.fillStyle = "#e8eaf0";
       ctx.font = "bold 10px -apple-system, 'PingFang SC', sans-serif";
-ctx.fillText(`${r.approved}`, x + barW / 2, chartY - hAll - 6);
+      ctx.fillText(`${r.approved}`, x + barW / 2, chartY - hAll - 6);
     }
     ctx.textAlign = "left";
   });
@@ -3697,7 +3734,7 @@ ctx.fillText(`${r.approved}`, x + barW / 2, chartY - hAll - 6);
     ctx.font = "24px -apple-system, 'PingFang SC', sans-serif";
     ctx.fillStyle = "#e8eaf0";
     ctx.fillText(r.mood || "·", x, 444);
-  });
+});
 
   // 页脚
   ctx.strokeStyle = "#2a2f3d";
@@ -3706,7 +3743,7 @@ ctx.fillText(`${r.approved}`, x + barW / 2, chartY - hAll - 6);
   ctx.font = "12px -apple-system, 'PingFang SC', sans-serif";
   const bestDay = rows.reduce((a, b) => (b.approved > a.approved ? b : a), { key: "-", approved: 0 });
   ctx.fillText(`最拼的一天：${bestDay.key === "-" ? "暂无" : bestDay.key}（完成 ${bestDay.approved} 项）`, 32, 510);
-ctx.fillText(`历史最长连击：${streakData.best} 天    ·    累计惩罚：${currentPenalties} 次`, 32, 532);
+  ctx.fillText(`历史最长连击：${streakData.best} 天    ·    累计惩罚：${currentPenalties} 次`, 32, 532);
   ctx.fillStyle = "#6c8cff";
   ctx.font = "11px -apple-system, 'PingFang SC', sans-serif";
   ctx.fillText("Quest Panel · 本周回顾", 32, 574);
@@ -3720,7 +3757,7 @@ function applyFrozenUI() {
   if (isDom) {
     $("#freezeState").textContent = frozen ? "当前：已冻结" : "当前：未冻结";
     $("#freezeBtn").textContent = frozen ? "☀ 解除冻结" : "❄ 冻结面板";
-  } else {
+} else {
     document.body.classList.toggle("is-frozen", frozen);
   }
   renderDaily();
