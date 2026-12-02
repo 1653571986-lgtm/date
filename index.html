@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- BUILD 2026-12-02-FIX3 : 空态引导/地图降级/页签短名/记录页日期条/专注统计/订单折叠/警告可稍后处理 -->
+<!-- BUILD 2026-12-02-FIX4 : 姿态模型改为 lite 优先并按真实顺序加载 + 后台预加载 + 分阶段状态 -->
 
 <html lang="zh-CN">
 <head>
@@ -2536,6 +2536,12 @@ function renderPostures() {
   const entries = Object.entries(postureTasks).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
   $("#postureCount").textContent = entries.length;
 
+  // SUB 端：今天还有没做的姿态任务，就在后台先把模型下好，点「我准备好了」时不用等
+  if (isSub && isToday() && !poseTracker && !posePreloaded && entries.some(([, t]) => !t.result)) {
+    posePreloaded = true;
+    setTimeout(() => { ensurePoseLandmarker().catch(() => {}); }, 1500);
+  }
+
   if (!entries.length) {
     list.innerHTML = isDom
       ? emptyHtml("🧎", "还没有姿态任务", "发布后 SUB 端会打开摄像头，按取景框站好或跪好，中途离框会被记录。",
@@ -2706,16 +2712,14 @@ const POSE_ASSETS = {
     "./pose-model/wasm",
     "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/wasm"
   ],
+  // 只保留确实存在的 lite 模型（仓库里没传 full，full 的地址全是 404，白等超时）
   models: [
-    POSE_GH + "/pose_landmarker_full.task",
-    POSE_GH2 + "/pose_landmarker_full.task",
-    "./pose_landmarker_full.task",
-    "./pose-model/pose_landmarker_full.task",
-    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
     POSE_GH + "/pose_landmarker_lite.task",
-    "./pose_landmarker_lite.task",
     POSE_GH2 + "/pose_landmarker_lite.task",
-    "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
+    "./pose_landmarker_lite.task",
+    "./pose-model/pose_landmarker_lite.task",
+    POSE_GH + "/pose_landmarker_full.task",
+    "./pose_landmarker_full.task"
   ]
 };
 
@@ -2723,9 +2727,12 @@ function setPoseStatus(state) {
   const el = $("#poseStatus");
   const retry = $("#poseRetryBtn");
   if (!el) return;
-  if (state === "loading") {
+  if (state === "loading" || state === "1" || state === "2" || state === "3") {
     el.className = "pose-status";
-    el.textContent = "正在加载识别引擎…";
+    el.textContent = state === "loading" ? "正在加载识别引擎…"
+      : state === "1" ? "1/3 正在下载识别组件…"
+      : state === "2" ? "2/3 正在准备推理引擎（约 2.6MB）…"
+      : "3/3 正在加载姿态模型（约 5.8MB，首次较慢）…";
     if (retry) retry.classList.add("hidden");
   } else if (state === "ok") {
     el.className = "pose-status ok";
@@ -2740,6 +2747,8 @@ function setPoseStatus(state) {
 
 let poseTracker = null;
 let poseLastError = "";
+let poseLoadingPromise = null;
+let posePreloaded = false;
 
 /* 同源资源是否真的存在（forVisionTasks 只拼路径、不下载，会"假成功"） */
 async function assetExists(url) {
@@ -2749,9 +2758,19 @@ async function assetExists(url) {
   } catch (e) { return false; }
 }
 
+/* 并行预热：让浏览器先把 wasm 与模型拉进 HTTP 缓存，MediaPipe 再取就命中缓存 */
+function warmPoseAssets() {
+  [POSE_GH + "/pose_landmarker_lite.task", POSE_GH + "/vision_wasm_internal.wasm"].forEach((u) => {
+    try { fetch(u, { cache: "force-cache" }).catch(() => {}); } catch (e) {}
+  });
+}
+
 async function ensurePoseLandmarker() {
   if (poseTracker) return poseTracker;
-  setPoseStatus("loading");
+  if (poseLoadingPromise) return poseLoadingPromise;
+  poseLoadingPromise = (async () => {
+  warmPoseAssets();
+  setPoseStatus("1");
 
   let vision = null;
   for (const url of POSE_ASSETS.bundles) {
@@ -2759,6 +2778,7 @@ async function ensurePoseLandmarker() {
     catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败"; console.warn("识别组件加载失败：", url); }
   }
   if (!vision) { setPoseStatus("warn"); throw new Error(poseLastError || "识别组件加载失败"); }
+  setPoseStatus("2");
 
   let lastErr = null;
   for (const dir of POSE_ASSETS.wasm) {
@@ -2777,6 +2797,7 @@ async function ensurePoseLandmarker() {
     if (!fileset) continue;
 
     for (const modelPath of POSE_ASSETS.models) {
+      setPoseStatus("3");
       for (const delegate of ["GPU", "CPU"]) {
         try {
           poseTracker = await vision.PoseLandmarker.createFromOptions(fileset, {
@@ -2801,6 +2822,12 @@ async function ensurePoseLandmarker() {
   setPoseStatus("warn");
   poseLastError = poseLastError || ("3/3 模型初始化失败：" + ((lastErr && lastErr.message) || "未知原因"));
   throw lastErr || new Error(poseLastError);
+  })();
+  try {
+    return await poseLoadingPromise;
+  } finally {
+    poseLoadingPromise = null;
+  }
 }
 
 
