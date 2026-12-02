@@ -415,17 +415,41 @@
 
   /* ---------- 页签 ---------- */
   .tabbar{display:flex;gap:6px;margin-bottom:18px;padding:5px;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow-x:auto}
-  .tab-btn{flex:1;min-width:70px;padding:9px 10px;border-radius:9px;background:transparent;color:var(--muted);font-size:13px;font-weight:700;transition:.15s;white-space:nowrap}
+  .tab-btn{flex:1;min-width:52px;padding:9px 5px;border-radius:9px;background:transparent;color:var(--muted);font-size:12.5px;font-weight:700;transition:.15s;white-space:nowrap}
   .tab-btn:hover{color:var(--text)}
   .tab-btn.active{background:var(--accent);color:#fff}
   .add-toggle{padding:1px 9px;font-size:15px;line-height:1.3;font-weight:700}
+
+  /* 手机端顶栏压缩，保证一行放得下 */
+  @media(max-width:560px){
+    .brand{font-size:0;gap:6px}
+    .brand::after{content:"QP";font-size:13px;font-weight:700;letter-spacing:.3px}
+    .status-indicator{padding:4px 8px;gap:0}
+    .status-indicator span{display:none}
+    .score-chip{padding:3px 5px 3px 9px;gap:5px}
+    .score-chip-label{font-size:10px}
+    .score-chip #totalScore,.score-chip #totalPenalties{font-size:16px}
+    .score-chip-arrow{display:none}
+    .topbar{gap:8px;padding:9px 12px}
+  }
   #mainGrid > .card.tab-hide{display:none!important}
+  .item-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:9px;align-items:start}
+  .item-grid > details{grid-column:1/-1}
+  @media(max-width:720px){.item-grid{grid-template-columns:1fr}}
+  /* 独占一个页签的卡片占满整行 */
+  #cardDaily,#cardPosture,#cardAch,#cardFocus,#cardSubStore{grid-column:1/-1}
 
   /* ---------- 顶栏积分按钮 & 菜单 ---------- */
   .score-chip{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:4px 6px 4px 13px;cursor:pointer;transition:.15s}
   .score-chip:hover{border-color:var(--accent)}
   .score-chip-label{font-size:11px;color:var(--muted);font-weight:600}
   .score-chip #totalScore{color:var(--accent);font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+  .score-chip #totalPenalties{color:var(--red);font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+  .adj-bar{display:flex;gap:7px;padding:12px 16px;border-bottom:1px solid var(--border);flex:none;flex-wrap:wrap;align-items:center}
+  .adj-bar input{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:9px;font-size:13px;min-width:0}
+  .adj-bar #adjVal{width:104px;flex:none}
+  .adj-bar #adjReason{flex:1;min-width:110px}
+  .adj-bar input:focus{border-color:var(--accent)}
   .score-chip-arrow{background:var(--panel);border-radius:7px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
   .top-menu-btn{width:36px;height:36px;border-radius:10px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:15px;display:flex;align-items:center;justify-content:center;margin-left:auto;flex:none}
   .top-menu-btn:hover{border-color:var(--accent)}
@@ -489,6 +513,12 @@
       <span class="score-chip-arrow">›</span>
     </div>
 
+    <div class="score-chip penalty-chip" id="penaltyChip" role="button" tabindex="0" title="查看惩罚记录">
+      <span class="score-chip-label">惩罚</span>
+      <span id="totalPenalties">0</span>
+      <span class="score-chip-arrow">›</span>
+    </div>
+
     <button class="top-menu-btn" id="topMenuBtn" title="菜单">☰</button>
 
     <div class="top-menu hidden" id="topMenu">
@@ -515,7 +545,10 @@
   <!-- 主体 -->
   <div class="container" id="appRoot">
     <div class="tabbar" id="tabBar">
-      <button class="tab-btn active" data-tab="today">今天</button>
+      <button class="tab-btn active" data-tab="today">今日任务</button>
+      <button class="tab-btn" data-tab="punish">惩罚任务</button>
+      <button class="tab-btn" data-tab="ach">成就</button>
+      <button class="tab-btn sub-only" data-tab="focus">专注</button>
       <button class="tab-btn" data-tab="social">互动</button>
       <button class="tab-btn" data-tab="record">记录</button>
       <button class="tab-btn dom-only hidden" data-tab="admin">管理</button>
@@ -574,17 +607,21 @@
             <div class="field"><label>完成增加分数</label><input id="dPlus" type="number" min="0" step="1" value="10"></div>
             <div class="field"><label>未完成扣除分数</label><input id="dMinus" type="number" min="0" step="1" value="5"></div>
           </div>
+          <div class="row-2">
+            <div class="field"><label>未完成则惩罚次数 +</label><input id="dPenalty" type="number" min="0" step="1" value="1"></div>
+            <div class="field" style="justify-content:flex-end;font-size:12px;color:var(--muted);line-height:1.5">超时判负或判定不合格时，计入顶栏"惩罚"</div>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px">
             <button class="btn ghost hidden" id="dCancelBtn">取消</button>
             <button class="btn" id="dAddBtn">发布任务</button>
           </div>
         </div>
 
-        <div id="dailyList" style="display:flex;flex-direction:column;gap:9px"></div>
+        <div id="dailyList" class="item-grid"></div>
       </div>
 
       <!-- 姿态保持 -->
-      <div class="card" id="cardPosture" data-tab="today">
+      <div class="card" id="cardPosture" data-tab="punish">
         <div class="card-title">
           <span>🧎 姿态保持</span>
           <span style="display:flex;align-items:center;gap:8px">
@@ -608,16 +645,20 @@
             <div class="field"><label>完成奖励分数</label><input id="pPlus" type="number" min="1" step="1" value="20"></div>
             <div class="field" style="justify-content:flex-end;font-size:12px;color:var(--yellow);line-height:1.5">每超出姿态一次，奖励 -20%；<br>奖励扣完后，每次改为扣 20% 分数</div>
           </div>
+          <div class="row-2">
+            <div class="field"><label>未完成则惩罚次数 +</label><input id="pPenalty" type="number" min="0" step="1" value="1"></div>
+            <div class="field" style="justify-content:flex-end;font-size:12px;color:var(--muted);line-height:1.5">中途中止时计入顶栏"惩罚"</div>
+          </div>
           <div style="display:flex;justify-content:flex-end">
             <button class="btn" id="pAddBtn">发布姿态任务</button>
           </div>
         </div>
 
-        <div id="postureList" style="display:flex;flex-direction:column;gap:9px"></div>
+        <div id="postureList" class="item-grid"></div>
       </div>
 
       <!-- 成就 -->
-      <div class="card" id="cardAch" data-tab="today">
+      <div class="card" id="cardAch" data-tab="ach">
         <div class="card-title">
           <span>🏆 成就 (永久)</span>
           <span style="display:flex;align-items:center;gap:8px">
@@ -655,7 +696,7 @@
       </div>
 
       <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
-      <div class="card hidden" id="cardSubStore" data-tab="today" style="grid-column:1/-1;">
+      <div class="card hidden" id="cardSubStore" data-tab="record">
         <div class="card-title">
           <span>🏪 积分商城</span>
         </div>
@@ -671,7 +712,7 @@
       </div>
 
       <!-- 专注模式 (仅SUB端显示) -->
-      <div class="card hidden" id="cardFocus" data-tab="today" style="grid-column:1/-1">
+      <div class="card hidden" id="cardFocus" data-tab="focus">
         <div class="card-title">
           <span>🧘 专注模式</span>
         </div>
@@ -786,17 +827,28 @@
 <div id="scoreSheet" class="sheet-mask hidden">
   <div class="sheet">
     <div class="sheet-head">
-      <div class="sheet-title">💰 积分明细</div>
+      <div class="sheet-title" id="sheetTitle">💰 积分明细</div>
       <button class="sheet-close" id="scoreSheetClose">✕</button>
     </div>
-    <div class="score-sum">
+    <div class="score-sum" id="sumScore">
       <div><div class="k">当前总分</div><div class="v" id="ssTotal" style="color:var(--accent)">0</div></div>
       <div><div class="k">今日变动</div><div class="v" id="ssToday">0</div></div>
       <div><div class="k">累计获得</div><div class="v" id="ssIn" style="color:var(--green)">0</div></div>
       <div><div class="k">累计扣除</div><div class="v" id="ssOut" style="color:var(--red)">0</div></div>
     </div>
+    <div class="score-sum hidden" id="sumPenalty" style="grid-template-columns:1fr 1fr">
+      <div><div class="k">累计惩罚</div><div class="v" id="psTotal" style="color:var(--red)">0</div></div>
+      <div><div class="k">今日新增</div><div class="v" id="psToday">0</div></div>
+    </div>
+
+    <div id="adjBar" class="adj-bar hidden">
+      <input type="number" id="adjVal" placeholder="分值，如 10 或 -5">
+      <input type="text" id="adjReason" maxlength="40" placeholder="理由（必填）">
+      <button class="btn sm" id="adjBtn">确认</button>
+    </div>
+
     <div style="padding:8px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);flex:none">
-      <span>累计惩罚 <b class="penalty-board" id="penaltyBoard" style="color:var(--red)"><span id="totalPenalties">0</span> 次</b></span>
+      <span id="sheetHint">按时间倒序</span>
       <span id="ssCount">0 笔</span>
     </div>
     <div class="score-body" id="ssBody">
@@ -835,14 +887,18 @@
       <label>要求SUB手打签押的文字 (选填)</label>
       <input type="text" id="domWarnSign" placeholder="留空则不需要手打。例如：我知错了，下次绝不再犯。">
     </div>
-    <div class="row-2">
+    <div class="row-3">
       <div class="field">
-        <label>倒计时时间 (秒)</label>
+        <label>倒计时 (秒)</label>
         <input type="number" id="domWarnDuration" min="5" value="60">
       </div>
       <div class="field">
-        <label>超时未完成扣除分数</label>
+        <label>超时扣分</label>
         <input type="number" id="domWarnPenalty" min="0" value="10">
+      </div>
+      <div class="field">
+        <label>超时惩罚 +N</label>
+        <input type="number" id="domWarnPenaltyCount" min="0" value="1">
       </div>
     </div>
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
@@ -1197,10 +1253,11 @@ function initRoleUI() {
     $("#cardSubStore").classList.add("hidden");
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
     
-    // 惩罚次数编辑权限
-    $("#penaltyBoard").classList.add("dom-editable");
+
     const adminTab = document.querySelector('.tab-btn.dom-only');
     if (adminTab) adminTab.classList.remove("hidden");
+    const focusTab = document.querySelector('.tab-btn.sub-only');
+    if (focusTab) focusTab.classList.add("hidden");
   } else {
     $("#dailyForm").classList.add("hidden");
     $("#achForm").classList.add("hidden");
@@ -1217,17 +1274,13 @@ function initRoleUI() {
     $("#cardFocus").classList.remove("hidden");
     $("#cardSubStore").classList.remove("hidden");
     
-    $("#penaltyBoard").classList.remove("dom-editable");
+
     const adminTab = document.querySelector('.tab-btn.dom-only');
     if (adminTab) adminTab.classList.add("hidden");
+    const focusTab = document.querySelector('.tab-btn.sub-only');
+    if (focusTab) focusTab.classList.remove("hidden");
   }
 
-  // SUB 端：姿态是每天要做的第一件事，提到任务前面
-  if (!isDom) {
-    const grid = $("#mainGrid");
-    const pos = $("#cardPosture");
-    if (grid && pos) grid.insertBefore(pos, $("#cardDaily"));
-  }
   switchTab("today");
 }
 
@@ -1281,10 +1334,27 @@ function bindChromeUI() {
   document.addEventListener("click", (e) => {
     if (!menu.classList.contains("hidden") && !menu.contains(e.target) && e.target !== mbtn) menu.classList.add("hidden");
   });
-  $("#scoreChip").onclick = () => openScoreSheet();
-  $("#openScoreLogBtn").onclick = () => openScoreSheet();
+  $("#scoreChip").onclick = () => openSheet("score");
+  $("#penaltyChip").onclick = () => openSheet("penalty");
+  $("#openScoreLogBtn").onclick = () => openSheet("score");
   $("#scoreSheetClose").onclick = () => closeScoreSheet();
   $("#scoreSheet").onclick = (e) => { if (e.target.id === "scoreSheet") closeScoreSheet(); };
+
+  $("#adjBtn").onclick = async () => {
+    const v = Number($("#adjVal").value);
+    const reason = $("#adjReason").value.trim();
+    if (!v) return toast("请输入非 0 的数值", "err");
+    if (!reason) return toast("请填写调整理由", "err");
+    if (sheetKind === "penalty") {
+      if ((Number(currentPenalties) || 0) + v < 0) return toast("惩罚次数不能减成负数", "err");
+      await addPenalty(v, reason, "dom");
+    } else {
+      await updateScore(v, reason, "dom");
+    }
+    $("#adjVal").value = "";
+    $("#adjReason").value = "";
+    toast("已记录", "ok");
+  };
 }
 
 function initCalendar() {
@@ -1398,7 +1468,7 @@ async function autoFailTask(dateKey, id, t) {
 
     addLog("系统自动判负", `限时任务超时: ${t.name || ""}`);
     updateScore(-Number(t.minus || 0), "限时任务超时 · " + (t.name || ""), "system");
-    addPenalty();
+    addPenalty(Number(t.penalty ?? 1), "限时任务超时 · " + (t.name || ""), "system");
     breakStreakIfToday();
     toast(`限时任务「${t.name || ""}」已超时判负`, "err");
   } catch (e) {
@@ -1430,11 +1500,26 @@ async function updateScore(delta, reason, role) {
   } catch (e) { console.warn("写积分流水失败", e); }
 }
 
-async function addPenalty() {
+const penaltyLogRef = () => ref(db, "global/penalty_log");
+
+/* 惩罚次数累加，同时留一笔流水 */
+async function addPenalty(n, reason, role) {
   if (!db) return;
+  const d = Number(n) || 0;
+  if (!d) return;
   try {
-    await set(globalPenaltyRef(), increment(1));
+    await set(globalPenaltyRef(), increment(d));
   } catch (e) { console.error("更新惩罚次数失败", e); }
+  try {
+    const r = push(penaltyLogRef());
+    await set(r, {
+      delta: d,
+      reason: String(reason || "惩罚").slice(0, 60),
+      role: role || (isDom ? "dom" : "sub"),
+      dateKey: todayKey(),
+      ts: Date.now()
+    });
+  } catch (e) { console.warn("写惩罚流水失败", e); }
 }
 
 function bindDateData() {
@@ -1480,6 +1565,12 @@ function initGlobalListeners() {
   onValue(globalPenaltyRef(), (snap) => {
     currentPenalties = snap.val() || 0;
     $("#totalPenalties").textContent = currentPenalties;
+    renderScoreLog();
+  });
+
+  onValue(penaltyLogRef(), (snap) => {
+    penaltyLogs = snap.val() || {};
+    renderScoreLog();
   });
 
   onValue(globalStreakRef(), (snap) => {
@@ -1516,7 +1607,7 @@ function initGlobalListeners() {
     if (val.id === lastWarnId) return;
     lastWarnId = val.id;
     
-    if (!isDom) showWarningDialog(val.text, val.requireText, val.id, val.duration, val.penalty);
+    if (!isDom) showWarningDialog(val.text, val.requireText, val.id, val.duration, val.penalty, val.penaltyCount);
   });
 
   onValue(globalConfessionsRef(), (snap) => {
@@ -1654,11 +1745,12 @@ function foldDone(container, label) {
 function foldOver(container, label, limit) {
   const rest = [...container.querySelectorAll(":scope > .item")].filter((el) => el.dataset.done !== "1");
   if (rest.length <= limit) return;
+  const old = rest.slice(0, rest.length - limit);
   const d = document.createElement("details");
-  d.innerHTML = `<summary>${label} (${rest.length - limit})</summary><div class="completed-list"></div>`;
+  d.innerHTML = `<summary>${label} (${old.length})</summary><div class="completed-list"></div>`;
   const box = d.querySelector(".completed-list");
-  rest.slice(limit).forEach((el) => box.appendChild(el));
-  container.appendChild(d);
+  old.forEach((el) => box.appendChild(el));
+  container.prepend(d);   // 折叠的放在最上面，最新的任务始终露在下面
 }
 
 function renderDaily() {
@@ -1753,6 +1845,7 @@ function renderDaily() {
         <div class="item-score">
           <span>完成 <b style="color:var(--green)">+${t.plus || 0}</b></span>
           <span>未完成 <b style="color:var(--red)">-${t.minus || 0}</b></span>
+          ${Number(t.penalty || 0) > 0 ? `<span>惩罚 <b style="color:var(--red)">+${t.penalty}</b> 次</span>` : ""}
         </div>
         ${submissionHtml}
         <div class="item-actions">${subAction}${domAction}</div>
@@ -1774,7 +1867,7 @@ function renderDaily() {
   }
 
   foldDone(list, "已完成");
-  foldOver(list, "展开其余任务", 6);
+  foldOver(list, "更早的任务", 12);
   hydrateImages(list);
 }
 
@@ -1916,15 +2009,19 @@ function renderEvaluation(val) {
    积分流水
    ============================================================ */
 let scoreLogs = null;
+let penaltyLogs = null;
 let scoreShowLimit = 60;
+let sheetKind = "score";
 
-function scoreLogList() {
-  if (!scoreLogs) return [];
-  return Object.values(scoreLogs)
+function logListOf(obj) {
+  if (!obj) return [];
+  return Object.values(obj)
     .filter((x) => x && Number.isFinite(Number(x.delta)))
     .map((x) => ({ ...x, delta: Number(x.delta) }))
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
 }
+const scoreLogList = () => logListOf(scoreLogs);
+const penaltyLogList = () => logListOf(penaltyLogs);
 
 function scoreSigned(n) {
   return (n > 0 ? "+" : "") + n;
@@ -1951,7 +2048,7 @@ function scoreRowHtml(x) {
   return `<div class="sl-row">
     <div class="sl-delta ${cls}">${scoreSigned(x.delta)}</div>
     <div class="sl-main">
-      <div class="sl-reason">${escapeHtml(x.reason || "分数调整")}</div>
+      <div class="sl-reason">${escapeHtml(x.reason || "调整")}</div>
       <div class="sl-sub">${who}${t ? " · " + t : ""}</div>
     </div>
   </div>`;
@@ -1960,43 +2057,9 @@ function scoreRowHtml(x) {
 function renderScoreLog() {
   const all = scoreLogList();
   const tk = todayKey();
-  const sum = all.reduce((a, x) => a + x.delta, 0);
   const todayNet = all.filter((x) => (x.dateKey || "") === tk).reduce((a, x) => a + x.delta, 0);
-  const inSum = all.filter((x) => x.delta > 0).reduce((a, x) => a + x.delta, 0);
-  const outSum = all.filter((x) => x.delta < 0).reduce((a, x) => a + x.delta, 0);
-  const gap = (Number(currentScore) || 0) - sum;
 
-  const elTotal = $("#ssTotal");
-  if (elTotal) {
-    elTotal.textContent = currentScore;
-    $("#ssToday").textContent = scoreSigned(todayNet);
-    $("#ssToday").style.color = todayNet > 0 ? "var(--green)" : (todayNet < 0 ? "var(--red)" : "var(--text)");
-    $("#ssIn").textContent = "+" + inSum;
-    $("#ssOut").textContent = outSum;
-    $("#ssCount").textContent = all.length + " 笔";
-
-    const shown = all.slice(0, scoreShowLimit);
-    let html = "";
-    let lastDay = "";
-    shown.forEach((x) => {
-      const day = x.dateKey || "";
-      if (day !== lastDay) { html += `<div class="score-day">${scoreDayLabel(day)}</div>`; lastDay = day; }
-      html += scoreRowHtml(x);
-    });
-    if (gap !== 0) {
-      html += `<div class="score-day">更早</div>` +
-        scoreRowHtml({ delta: gap, reason: "历史结余（明细启用前的分数）", role: "system", ts: 0 });
-    }
-    if (!html) html = `<div class="empty" style="margin:14px 0">暂无积分记录</div>`;
-    if (all.length > scoreShowLimit) {
-      html += `<button class="btn ghost" id="ssMore" style="width:100%;margin-top:10px">加载更多（还有 ${all.length - scoreShowLimit} 笔）</button>`;
-    }
-    $("#ssBody").innerHTML = html;
-    const more = $("#ssMore");
-    if (more) more.onclick = () => { scoreShowLimit += 60; renderScoreLog(); };
-  }
-
-  // 记录页的小结卡片
+  /* ---- 记录页的小结卡片（只关心积分） ---- */
   const netEl = $("#scoreTodayNet");
   if (netEl) {
     netEl.textContent = "今日 " + scoreSigned(todayNet);
@@ -2007,15 +2070,75 @@ function renderScoreLog() {
     const top = all.slice(0, 3);
     brief.innerHTML = top.length
       ? top.map((x) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:7px 10px;border-radius:8px;background:var(--panel2)">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(x.reason || "分数调整")}</span>
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(x.reason || "调整")}</span>
           <b style="color:${x.delta > 0 ? "var(--green)" : "var(--red)"};flex:none">${scoreSigned(x.delta)}</b>
         </div>`).join("")
       : `<div class="empty" style="padding:14px">还没有积分变动</div>`;
   }
+
+  /* ---- 抽屉 ---- */
+  const isPen = sheetKind === "penalty";
+  const rows = isPen ? penaltyLogList() : all;
+
+  const tEl = $("#sheetTitle");
+  if (tEl) {
+    tEl.textContent = isPen ? "⚠️ 惩罚记录" : "💰 积分明细";
+    $("#sumScore").classList.toggle("hidden", isPen);
+    $("#sumPenalty").classList.toggle("hidden", !isPen);
+    $("#sheetHint").textContent = isPen ? "每次未完成或超时 +1 次" : "加减分按时间倒序";
+    $("#ssCount").textContent = rows.length + " 笔";
+
+    if (isPen) {
+      const pToday = rows.filter((x) => (x.dateKey || "") === tk).reduce((a, x) => a + x.delta, 0);
+      $("#psTotal").textContent = currentPenalties;
+      $("#psToday").textContent = (pToday > 0 ? "+" : "") + pToday;
+      $("#psToday").style.color = pToday > 0 ? "var(--red)" : "var(--muted)";
+    } else {
+      const inSum = all.filter((x) => x.delta > 0).reduce((a, x) => a + x.delta, 0);
+      const outSum = all.filter((x) => x.delta < 0).reduce((a, x) => a + x.delta, 0);
+      $("#ssTotal").textContent = currentScore;
+      $("#ssToday").textContent = scoreSigned(todayNet);
+      $("#ssToday").style.color = todayNet > 0 ? "var(--green)" : (todayNet < 0 ? "var(--red)" : "var(--text)");
+      $("#ssIn").textContent = "+" + inSum;
+      $("#ssOut").textContent = outSum;
+    }
+
+    let html = "";
+    let lastDay = "";
+    rows.slice(0, scoreShowLimit).forEach((x) => {
+      const day = x.dateKey || "";
+      if (day !== lastDay) { html += `<div class="score-day">${scoreDayLabel(day)}</div>`; lastDay = day; }
+      html += scoreRowHtml(x);
+    });
+    if (!isPen) {
+      const gap = (Number(currentScore) || 0) - all.reduce((a, x) => a + x.delta, 0);
+      if (gap !== 0) {
+        html += `<div class="score-day">更早</div>` +
+          scoreRowHtml({ delta: gap, reason: "历史结余（明细启用前的分数）", role: "system", ts: 0 });
+      }
+    }
+    if (!html) html = `<div class="empty" style="margin:14px 0">暂无记录</div>`;
+    if (rows.length > scoreShowLimit) {
+      html += `<button class="btn ghost" id="ssMore" style="width:100%;margin-top:10px">加载更多（还有 ${rows.length - scoreShowLimit} 笔）</button>`;
+    }
+    $("#ssBody").innerHTML = html;
+    const more = $("#ssMore");
+    if (more) more.onclick = () => { scoreShowLimit += 60; renderScoreLog(); };
+  }
 }
 
-function openScoreSheet() {
+function openSheet(kind) {
+  sheetKind = kind;
   scoreShowLimit = 60;
+  const bar = $("#adjBar");
+  if (bar) bar.classList.toggle("hidden", !isDom);
+  const val = $("#adjVal");
+  if (val) {
+    val.value = "";
+    val.placeholder = kind === "penalty" ? "次数，如 1 或 -1" : "分数，如 10 或 -5";
+  }
+  const rs = $("#adjReason");
+  if (rs) rs.value = "";
   renderScoreLog();
   $("#scoreSheet").classList.remove("hidden");
 }
@@ -2341,6 +2464,7 @@ function renderPostures() {
         <div class="item-score">
           <span>奖励 <b style="color:var(--green)">+${t.plus}</b></span>
           <span>每超出一次 -20%，扣完转扣分</span>
+          ${Number(t.penalty || 0) > 0 ? `<span>中止 <b style="color:var(--red)">+${t.penalty}</b> 次惩罚</span>` : ""}
         </div>
         ${photoHtml}
         ${resultHtml}
@@ -2350,7 +2474,7 @@ function renderPostures() {
   }).join("");
 
   foldDone(list, "已结束");
-  foldOver(list, "展开其余", 6);
+  foldOver(list, "更早的", 12);
   hydrateImages(list);
 }
 
@@ -2833,7 +2957,12 @@ async function finishPoseSession(done) {
         time, ts: Date.now()
       });
       addLog("中止姿态保持", `${POSE_LABEL[run.task.pose] || "姿态"} · 已保持 ${Math.round(heldSec / 60)} 分钟`);
-      toast("已中止，本段不计分", "err");
+      await addPenalty(
+        Number(run.task.penalty ?? 1),
+        `姿态未完成 · ${POSE_LABEL[run.task.pose] || "姿态"} ${run.task.minutes} 分钟`,
+        "sub"
+      );
+      toast("已中止，本段不计分，惩罚次数已记录", "err");
     } catch (e) {}
   }
 
@@ -2910,6 +3039,7 @@ function resetDailyForm() {
   $("#dType").value = "daily";
   $("#dLimitWrap").classList.add("hidden");
   $("#dPlus").value = "10"; $("#dMinus").value = "5";
+  $("#dPenalty").value = "1";
   $("#dAddBtn").textContent = "发布任务";
   $("#dCancelBtn").classList.add("hidden");
   $("#dailyForm").classList.add("hidden");
@@ -2935,18 +3065,6 @@ function fillLimitInputsFromDeadline(deadline) {
 
 function initDomHandlers() {
   if (!isDom) return;
-
-  // DOM 端修改惩罚次数
-  $("#penaltyBoard").onclick = async () => {
-    const val = prompt("请输入累计惩罚次数：", currentPenalties);
-    if (val === null || val.trim() === "") return;
-    const num = parseInt(val);
-    if (isNaN(num) || num < 0) return toast("请输入有效的非负整数", "err");
-    try {
-      await set(globalPenaltyRef(), num);
-      toast("惩罚次数已修改", "ok");
-    } catch(e) { toast("修改失败", "err"); }
-  };
 
   $("#dType").onchange = (e) => {
     if (e.target.value === 'limited') {
@@ -3000,7 +3118,7 @@ function initDomHandlers() {
       }
     }
 
-    const data = { name, desc, type, plus, minus, deadline };
+    const data = { name, desc, type, plus, minus, deadline, penalty: Math.max(0, Number($("#dPenalty").value) || 0) };
 
     try {
       if (editId) {
@@ -3158,6 +3276,7 @@ function initDomHandlers() {
     $("#domWarnSign").value = "";
     $("#domWarnDuration").value = "60";
     $("#domWarnPenalty").value = "10";
+    $("#domWarnPenaltyCount").value = "1";
     openDialog($("#domWarnDialog"));
   };
   
@@ -3168,6 +3287,7 @@ function initDomHandlers() {
     const requireText = $("#domWarnSign").value.trim();
     const duration = Number($("#domWarnDuration").value) || 60;
     const penalty = Number($("#domWarnPenalty").value) || 0;
+    const penaltyCount = Math.max(0, Number($("#domWarnPenaltyCount").value) || 0);
     if (!text) return toast("警告内容不能为空", "err");
     
     try {
@@ -3176,6 +3296,7 @@ function initDomHandlers() {
         requireText,
         duration,
         penalty,
+        penaltyCount,
         ts: Date.now(), 
         id: Math.random().toString(36).slice(2) 
       });
@@ -3223,11 +3344,13 @@ function initDomHandlers() {
     if (!(minutes >= 1 && minutes <= 30)) return toast("保持时长需在 1–30 分钟之间", "err");
     if (!(plus > 0)) return toast("奖励分数需大于 0", "err");
     try {
-      await set(push(posturesRef()), { pose, minutes, plus, createdAt: Date.now(), result: null });
-      await addLog("发布姿态任务", `${POSE_LABEL[pose] || "姿态"} ${minutes} 分钟（奖励 +${plus}）`);
+      const pPen = Math.max(0, Number($("#pPenalty").value) || 0);
+      await set(push(posturesRef()), { pose, minutes, plus, penalty: pPen, createdAt: Date.now(), result: null });
+      await addLog("发布姿态任务", `${POSE_LABEL[pose] || "姿态"} ${minutes} 分钟（奖励 +${plus}，惩罚 +${pPen}）`);
       toast("姿态任务已发布", "ok");
       $("#postureForm").classList.add("hidden");
       $("#postureAddBtn").textContent = "＋";
+      $("#pPenalty").value = "1";
     } catch (e) { toast("发布失败", "err"); }
   };
 
@@ -3478,7 +3601,7 @@ async function domReview(type, id, action, reason = "") {
       await update(targetRef, { status: "failed", reason: "" });
       await addLog("判定不合格", name);
       await updateScore(-Number(target.minus || 0), "判定不合格 · " + name, "dom");
-      await addPenalty();
+      await addPenalty(Number(target.penalty ?? 1), "判定不合格 · " + name, "dom");
       await breakStreakIfToday();
     }
     toast("操作成功", "ok");
@@ -3646,6 +3769,7 @@ document.addEventListener("click", async (e) => {
     $("#dName").value = t.name; $("#dDesc").value = t.desc || "";
     $("#dType").value = t.type || "daily";
     $("#dPlus").value = t.plus; $("#dMinus").value = t.minus;
+    $("#dPenalty").value = t.penalty ?? 0;
     if (t.type === 'limited') {
       $("#dLimitWrap").classList.remove("hidden");
       fillLimitInputsFromDeadline(t.deadline);
@@ -3704,7 +3828,7 @@ function stopWarningEffects() {
   if (card) card.classList.remove("shake-active");
 }
 
-function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0) {
+function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0, penaltyCount = 1) {
   const dialog = $("#warnDialog");
   const card = $("#warnCard");
   const textEl = $("#warnText");
@@ -3772,7 +3896,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
       warnDialogTimer = null;
       timerEl.innerHTML = `已超时`;
       stopWarningEffects();          // 时间到就停掉声音震动，弹窗保留待确认
-      handleTimeoutPenalty(warnId, penalty);
+      handleTimeoutPenalty(warnId, penalty, penaltyCount);
     }
   }, 1000);
 
@@ -3797,7 +3921,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   };
 }
 
-async function handleTimeoutPenalty(warnId, penalty) {
+async function handleTimeoutPenalty(warnId, penalty, penaltyCount = 1) {
   if (isDom) return;
   if (!warnId || !penalty || Number(penalty) <= 0) return;
   const dialog = $("#warnDialog");
@@ -3810,7 +3934,7 @@ async function handleTimeoutPenalty(warnId, penalty) {
   try {
     await updateScore(-Number(penalty), "警告超时未认错 · 扣除 " + penalty + " 分", "system");
     await addLog("系统自动扣分", `警告超时未完成，扣除 ${penalty} 分`);
-    await addPenalty();
+    await addPenalty(Number(penaltyCount ?? 1), "警告超时未认错", "system");
     
     penalized.push(warnId);
     localStorage.setItem('penalized_warnings', JSON.stringify(penalized));
