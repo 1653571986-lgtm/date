@@ -2029,22 +2029,28 @@ function checkPosture(pose, lm) {
   return { ok: true };
 }
 
-/* 识别资源：优先同源自托管，失败再回落公共 CDN */
+/* 识别资源：国内优先走 jsDelivr 的 gcore / fastly 节点，再回落本站与官方源 */
+const POSE_GH  = "https://gcore.jsdelivr.net/gh/1653571986-lgtm/date@main";
+const POSE_GH2 = "https://fastly.jsdelivr.net/gh/1653571986-lgtm/date@main";
 const POSE_ASSETS = {
   bundles: [
+    POSE_GH + "/vision_bundle.mjs",
+    POSE_GH2 + "/vision_bundle.mjs",
     "./vision_bundle.mjs",
     "./pose-model/vision_bundle.mjs",
-    "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
+    "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
   ],
   wasm: [
+    POSE_GH,
+    POSE_GH2,
     "./wasm",
     ".",
     "./pose-model/wasm",
-    "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/wasm",
-    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/wasm"
   ],
   models: [
+    POSE_GH + "/pose_landmarker_lite.task",
+    POSE_GH2 + "/pose_landmarker_lite.task",
     "./pose_landmarker_lite.task",
     "./pose-model/pose_landmarker_lite.task",
     "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
