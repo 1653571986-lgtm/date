@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- BUILD 2026-12-02-FIX3 : 空态引导/地图降级/页签短名/记录页日期条/专注统计/订单折叠/警告可稍后处理 -->
+
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -469,12 +471,49 @@
   .sl-main{flex:1;min-width:0}
   .sl-reason{font-size:13px;font-weight:600;word-break:break-word}
   .sl-sub{font-size:11px;color:var(--muted);margin-top:2px}
+
+  /* ===== 空态引导 ===== */
+  .empty-guide{display:flex;flex-direction:column;align-items:center;gap:9px;padding:32px 18px;text-align:center}
+  .empty-guide .eg-icon{font-size:32px;line-height:1;opacity:.55}
+  .empty-guide .eg-title{font-size:14px;font-weight:700;color:var(--text);opacity:.9}
+  .empty-guide .eg-hint{font-size:12.5px;color:var(--muted);line-height:1.65;max-width:280px}
+  .empty-guide .btn{margin-top:4px}
+
+  /* ===== 地图降级 ===== */
+  .map-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;padding:20px;text-align:center}
+  .map-fallback .mf-coord{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .map-fallback .mf-tip{font-size:12.5px;color:var(--muted);line-height:1.6}
+
+  /* ===== 警告常驻横条 ===== */
+  #warnBar{display:none;align-items:center;gap:8px;padding:9px 14px;background:rgba(239,68,68,.15);border-bottom:1px solid rgba(239,68,68,.35);color:#fca5a5;font-size:12.5px;font-weight:700;cursor:pointer}
+  #warnBar.show{display:flex}
+  #warnBar .wb-time{margin-left:auto;font-variant-numeric:tabular-nums;color:#ef4444}
+
+  /* ===== 记录页日期条 ===== */
+  .date-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--panel);border-radius:12px;border:1px solid var(--border);margin-bottom:12px}
+  .date-bar .db-btn{flex:none;width:32px;height:32px;border-radius:9px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:16px;line-height:1;cursor:pointer}
+  .date-bar .db-date{flex:1;text-align:center;font-size:13.5px;font-weight:700;color:var(--text)}
+  .date-bar .db-today{flex:none;padding:6px 11px;border-radius:9px;background:rgba(108,140,255,.15);border:1px solid rgba(108,140,255,.35);color:var(--accent);font-size:12px;font-weight:700;cursor:pointer}
+
+  /* ===== 专注统计 ===== */
+  .focus-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+  .focus-stat{background:var(--panel2);border-radius:10px;padding:11px 8px;text-align:center}
+  .focus-stat .fs-num{font-size:19px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+  .focus-stat .fs-label{font-size:11px;color:var(--muted);margin-top:2px}
+  .focus-recent{margin-top:14px}
+  .focus-recent .fr-title{font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:4px}
+  .focus-recent .fr-item{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:7px 2px;border-bottom:1px solid rgba(255,255,255,.05);color:var(--text)}
+  .focus-recent .fr-item:last-child{border-bottom:0}
+  .focus-recent .fr-min{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
+
+  /* ===== 订单折叠 ===== */
+  .order-more{margin-top:8px;text-align:center;font-size:12px;color:var(--accent);font-weight:700;cursor:pointer;padding:6px}
   /* 手机端顶栏压缩，保证一行放得下 */
   @media(max-width:560px){
     .brand{font-size:0;gap:6px}
     .brand::after{content:"QP";font-size:13px;font-weight:700;letter-spacing:.3px}
     .status-indicator{padding:4px 8px;gap:0}
-    .status-indicator span{display:none}
+    .status-indicator span{font-size:10.5px;font-weight:700}
     .score-chip{padding:3px 5px 3px 9px;gap:5px}
     .score-chip-label{font-size:10px}
     .score-chip #totalScore,.score-chip #totalPenalties{font-size:16px}
@@ -538,6 +577,12 @@
     </div>
   </div>
 
+  <!-- 未处理警告常驻横条 -->
+  <div id="warnBar" role="button" tabindex="0">
+    <span>⚠️ 有未处理的警告</span>
+    <span class="wb-time" id="warnBarTime"></span>
+  </div>
+
   <!-- 冻结横幅 -->
   <div id="frozenBanner" class="frozen-banner hidden">
     ❄ 面板已被冻结，当前仅可查看日历与历史记录，所有申请与交互已锁定。
@@ -549,8 +594,8 @@
   <!-- 主体 -->
   <div class="container" id="appRoot">
     <div class="tabbar" id="tabBar">
-      <button class="tab-btn active" data-tab="today">今日任务</button>
-      <button class="tab-btn" data-tab="punish">惩罚任务</button>
+      <button class="tab-btn active" data-tab="today">今日</button>
+      <button class="tab-btn" data-tab="punish">惩罚</button>
       <button class="tab-btn" data-tab="ach">成就</button>
       <button class="tab-btn sub-only" data-tab="focus">专注</button>
       <button class="tab-btn" data-tab="social">互动</button>
@@ -700,6 +745,13 @@
       </div>
 
       <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
+      <div id="dateBar" class="date-bar hidden" data-tab="record" style="grid-column:1/-1">
+        <button class="db-btn" id="dbPrev" title="前一天">‹</button>
+        <div class="db-date" id="dbDate">—</div>
+        <button class="db-btn" id="dbNext" title="后一天">›</button>
+        <button class="db-today" id="dbToday">今天</button>
+      </div>
+
       <div class="card hidden" id="cardSubStore" data-tab="record">
         <div class="card-title">
           <span>🏪 积分商城</span>
@@ -709,7 +761,7 @@
         </div>
         <div style="margin-top:10px;">
           <div style="font-size:13px;font-weight:700;margin-bottom:8px;color:var(--muted);">我的兑换记录</div>
-          <div id="subStoreOrders" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;">
+          <div id="subStoreOrders" style="display:flex;flex-direction:column;gap:8px;">
             <div class="empty" style="padding:10px;">暂无记录</div>
           </div>
         </div>
@@ -724,6 +776,8 @@
           <p style="font-size:13px;color:var(--muted);margin-bottom:15px;">开始后请勿切换界面或锁屏，否则将重新开始。</p>
           <button class="btn" id="startFocusBtn" style="padding: 12px 30px; font-size: 15px;">开始专注</button>
         </div>
+        <div id="focusStats" class="focus-stats"></div>
+        <div id="focusRecent" class="focus-recent"></div>
         <div id="focusRunning" class="hidden" style="text-align:center; padding: 20px 0;">
           <div class="focus-timer-display" id="focusTimerDisplay">00:00</div>
           <div style="color:var(--muted);font-size:13px;margin-top:8px;">专注中，请勿切换界面</div>
@@ -876,6 +930,7 @@
 
     <div class="warn-timer" id="warnTimer">59<span>s</span></div>
     <button class="btn red" id="warnAck">我已收到主人的警告</button>
+    <button class="btn ghost sm" id="warnLater" style="margin-top:10px;width:100%;font-size:12px">稍后处理（倒计时继续，超时照样罚）</button>
   </div>
 </dialog>
 
@@ -1096,6 +1151,7 @@ let storeItems = {};
 let storeOrders = {};
 let streakData = { days: 0, lastDate: "", best: 0 };
 let statsData = { dailyApproved: 0, focusMinutes: 0 };
+let currentDateLogs = {};
 let postureTasks = {};
 let poseRun = null;
 let poseRAF = null;
@@ -1262,6 +1318,7 @@ function initRoleUI() {
     if (adminTab) adminTab.classList.remove("hidden");
     const focusTab = document.querySelector('.tab-btn.sub-only');
     if (focusTab) focusTab.classList.add("hidden");
+
   } else {
     $("#dailyForm").classList.add("hidden");
     $("#achForm").classList.add("hidden");
@@ -1298,6 +1355,8 @@ function switchTab(name) {
   document.querySelectorAll("#mainGrid > .card").forEach((c) => {
     c.classList.toggle("tab-hide", c.dataset.tab !== name);
   });
+  const dbEl = $("#dateBar");
+  if (dbEl) dbEl.classList.toggle("hidden", !(isDom && name === "record"));
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1308,6 +1367,8 @@ function setSelectedDate(key) {
   if (safeKey !== key) toast("SUB 端只能查看今天及以前的记录", "err");
   selectedDate = safeKey;
   calDateInput.value = safeKey;
+  const dbDate = $("#dbDate");
+  if (dbDate) dbDate.textContent = safeKey === todayKey() ? `今天 · ${safeKey}` : safeKey;
   rejectOpenId = null;
   rejectDraft = "";
   bindDateData();
@@ -1338,6 +1399,12 @@ function bindChromeUI() {
   document.addEventListener("click", (e) => {
     if (!menu.classList.contains("hidden") && !menu.contains(e.target) && e.target !== mbtn) menu.classList.add("hidden");
   });
+  const warnBarEl = $("#warnBar");
+  if (warnBarEl) warnBarEl.onclick = () => {
+    if (!activeWarn) return;
+    showWarningDialog(activeWarn.text, activeWarn.requireText, activeWarn.id,
+      activeWarn.duration, activeWarn.penalty, activeWarn.penaltyCount, true);
+  };
   $("#scoreChip").onclick = () => openSheet("score");
   $("#penaltyChip").onclick = () => openSheet("penalty");
   $("#openScoreLogBtn").onclick = () => openSheet("score");
@@ -1367,6 +1434,10 @@ function initCalendar() {
   $("#calPrev").onclick = () => shiftDate(-1);
   $("#calNext").onclick = () => shiftDate(1);
   $("#calToday").onclick = () => setSelectedDate(todayKey());
+  const dbPrev = $("#dbPrev"), dbNext = $("#dbNext"), dbToday = $("#dbToday");
+  if (dbPrev) dbPrev.onclick = () => shiftDate(-1);
+  if (dbNext) dbNext.onclick = () => shiftDate(1);
+  if (dbToday) dbToday.onclick = () => setSelectedDate(todayKey());
   calDateInput.onchange = () => { if (calDateInput.value) setSelectedDate(calDateInput.value); else calDateInput.value = selectedDate; };
   setInterval(() => {
     $("#liveClock").textContent = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
@@ -1546,11 +1617,11 @@ function bindDateData() {
     renderPostures();
   }));
   
-  if (isDom) {
-    unsubscribeDateNodes.push(onValue(logsRef(), (snap) => {
-      renderLogs(snap.val() || {});
-    }));
-  }
+  unsubscribeDateNodes.push(onValue(logsRef(), (snap) => {
+    currentDateLogs = snap.val() || {};
+    if (isDom) renderLogs(currentDateLogs);
+    renderFocusStats();
+  }));
 }
 
 function initGlobalListeners() {
@@ -1652,13 +1723,13 @@ function renderSubStatus() {
   const txt = $("#subStatusText");
   if (!dot || !txt) return;
   const st = subStatusData;
-  let cls = "status-dot offline", text = "SUB 离线";
+  let cls = "status-dot offline", text = "离线";
   if (st) {
     const last = Number(st.lastActive) || 0;
     const stale = Date.now() - last > 25000;
-    if (st.state === 'offline' || stale) { cls = "status-dot offline"; text = "SUB 离线"; }
-    else if (st.state === 'away') { cls = "status-dot away"; text = "SUB 离开"; }
-    else { cls = "status-dot online"; text = "SUB 在线"; }
+    if (st.state === 'offline' || stale) { cls = "status-dot offline"; text = "离线"; }
+    else if (st.state === 'away') { cls = "status-dot away"; text = "离开"; }
+    else { cls = "status-dot online"; text = "在线"; }
   }
   if (dot.className !== cls) dot.className = cls;
   if (txt.textContent !== text) txt.textContent = text;
@@ -1684,12 +1755,37 @@ function renderMood() {
 }
 
 function renderMap(lat, lng, time) {
+  const la = Number(lat), ln = Number(lng);
+  const box = $("#mapContainer");
+  if (!box || !isFinite(la) || !isFinite(ln)) return;
+
   $("#locTime").textContent = `更新于：${time}`;
-  $("#mapContainer").innerHTML = `
-    <iframe src="https://www.openstreetmap.org/export/embed.html?bbox=${lng-0.01}%2C${lat-0.01}%2C${lng+0.01}%2C${lat+0.01}&layer=mapnik&marker=${lat}%2C${lng}" allowfullscreen></iframe>
-  `;
-  $("#mapLink").href = `https://uri.amap.com/marker?position=${lng},${lat}&name=SUB的位置`;
-  $("#mapLinkWrap").classList.remove("hidden");
+  const href = `https://uri.amap.com/marker?position=${ln},${la}&name=SUB的位置`;
+
+  box.innerHTML = `<iframe src="https://www.openstreetmap.org/export/embed.html?bbox=${ln-0.01}%2C${la-0.01}%2C${ln+0.01}%2C${la+0.01}&layer=mapnik&marker=${la}%2C${ln}" allowfullscreen></iframe>`;
+
+  const iframe = box.querySelector("iframe");
+  let tileOk = false;
+  if (iframe) iframe.addEventListener("load", () => { tileOk = true; });
+
+  // 国内网络下 OSM 常年加载不出来，3.5 秒兜底换成坐标卡
+  setTimeout(() => {
+    if (tileOk || !box.isConnected) return;
+    box.innerHTML = `<div class="map-fallback">
+      <div style="font-size:24px">📍</div>
+      <div style="font-size:13px;font-weight:700;color:var(--text)">SUB 端位置</div>
+      <div class="mf-coord">${la.toFixed(5)}, ${ln.toFixed(5)}</div>
+      <div class="mf-tip">在线地图加载不出来（国内网络限制），坐标是准的。</div>
+      <a class="btn sm" href="${href}" target="_blank" rel="noopener">在高德地图打开</a>
+    </div>`;
+    const lw = $("#mapLinkWrap");
+    if (lw) lw.classList.add("hidden");
+  }, 3500);
+
+  const link = $("#mapLink");
+  const wrap = $("#mapLinkWrap");
+  if (link) link.href = href;
+  if (wrap) wrap.classList.remove("hidden");
 }
 
 /* ---------- 图片凭证（单独存 global/images，避免任务列表被 base64 撑爆） ---------- */
@@ -1757,6 +1853,15 @@ function foldOver(container, label, limit) {
   container.prepend(d);   // 折叠的放在最上面，最新的任务始终露在下面
 }
 
+function emptyHtml(icon, title, hint, btn) {
+  return `<div class="empty-guide">
+    <div class="eg-icon">${icon}</div>
+    <div class="eg-title">${title}</div>
+    ${hint ? `<div class="eg-hint">${hint}</div>` : ""}
+    ${btn || ""}
+  </div>`;
+}
+
 function renderDaily() {
   const list = $("#dailyList");
   const entries = Object.entries(currentDaily).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
@@ -1769,7 +1874,12 @@ function renderDaily() {
   }
 
   if (!entries.length) {
-    list.innerHTML = `<div class="empty">${isDom ? "暂无任务，在上方发布一个吧" : (isToday() ? "今日暂无任务" : "这一天没有任务记录")}</div>`;
+    list.innerHTML = isDom
+      ? emptyHtml("📋", "今天还没有任务", "发布一个任务，SUB 端会立刻收到。日常任务每天重置，限时任务超时自动判负。",
+          `<button class="btn sm" onclick="document.getElementById('dailyAddBtn').click()">＋ 发布第一个任务</button>`)
+      : (isToday()
+        ? emptyHtml("🌿", "今天还没有任务", "主人还没安排。有积分的记录会留在「记录」页，先歇着。")
+        : emptyHtml("📖", "这一天没有任务记录", "换一天看看，或回到今天。"));
     return;
   }
 
@@ -1895,7 +2005,10 @@ function renderAchievements() {
   $("#achCount").textContent = entries.length;
 
   if (!entries.length) {
-    list.innerHTML = `<div class="empty">${isDom ? "暂无成就，在上方添加" : "暂无成就"}</div>`;
+    list.innerHTML = isDom
+      ? emptyHtml("🏆", "还没有成就", "成就一旦达成永久保留。可以设成手动申请，也能按累计任务数、连续天数、专注分钟自动达成。",
+          `<button class="btn sm" onclick="document.getElementById('achAddBtn').click()">＋ 添加第一个成就</button>`)
+      : emptyHtml("🏆", "还没有成就", "达成后会一直挂在这里，不会随日期消失。");
     return;
   }
 
@@ -2261,7 +2374,7 @@ function renderSubStore() {
   const list = $("#subStoreItems");
   const entries = Object.entries(storeItems).sort((a, b) => a[1].cost - b[1].cost);
   if (!entries.length) {
-    list.innerHTML = `<div class="empty" style="grid-column:1/-1;">暂无商品上架</div>`;
+    list.innerHTML = `<div style="grid-column:1/-1">${emptyHtml("🛍️", "还没有可兑换的东西", "主人在管理端上架后，会出现在这里。")}</div>`;
     return;
   }
 
@@ -2289,11 +2402,15 @@ function renderSubStoreOrders() {
     .sort((a, b) => b[1].ts - a[1].ts);
 
   if (!myOrders.length) {
-    list.innerHTML = `<div class="empty" style="padding:10px;">暂无记录</div>`;
+    list.innerHTML = `<div class="empty" style="padding:10px;">暂无兑换记录</div>`;
     return;
   }
 
-  list.innerHTML = myOrders.map(([id, o]) => {
+  const LIMIT = 3;
+  const showAll = list.dataset.expanded === "1";
+  const shown = showAll ? myOrders : myOrders.slice(0, LIMIT);
+
+  list.innerHTML = shown.map(([id, o]) => {
     let statusHtml = "";
     if (o.status === 'pending') statusHtml = `<span class="tag pending">待审核</span>`;
     if (o.status === 'approved') statusHtml = `<span class="tag approved">已发货</span>`;
@@ -2308,7 +2425,9 @@ function renderSubStoreOrders() {
         <div style="color:var(--muted); font-size:11px;">${o.time} · 状态已同步</div>
       </div>
     `;
-  }).join("");
+  }).join("") + (myOrders.length > LIMIT
+    ? `<div class="order-more" data-act="toggle-orders">${showAll ? "收起" : `查看全部 ${myOrders.length} 条`}</div>`
+    : "");
 }
 
 function renderAll() {
@@ -2418,7 +2537,10 @@ function renderPostures() {
   $("#postureCount").textContent = entries.length;
 
   if (!entries.length) {
-    list.innerHTML = `<div class="empty">${isDom ? "暂无姿态任务，在上方发布一个" : "今天没有姿态任务"}</div>`;
+    list.innerHTML = isDom
+      ? emptyHtml("🧎", "还没有姿态任务", "发布后 SUB 端会打开摄像头，按取景框站好或跪好，中途离框会被记录。",
+          `<button class="btn sm" onclick="document.getElementById('postureAddBtn').click()">＋ 发布姿态任务</button>`)
+      : emptyHtml("🧎", "今天没有姿态任务", "有任务时这里会出现「我准备好了」按钮。");
     return;
   }
 
@@ -2981,6 +3103,33 @@ let focusInterval = null;
 let focusRemainSeconds = 0;
 let focusMinutes = 0;
 let focusActive = false;
+
+function renderFocusStats() {
+  const statBox = $("#focusStats");
+  const recBox = $("#focusRecent");
+  if (!statBox || !recBox) return;
+  if (!isSub) { statBox.innerHTML = ""; recBox.innerHTML = ""; return; }
+
+  const logs = Object.entries(currentDateLogs || {}).map(([id, l]) => ({ id, ...l }));
+  const focusLogs = logs.filter((l) => String(l.action || "").includes("专注"));
+
+  let todayMin = 0;
+  focusLogs.forEach((l) => {
+    const m = String(l.detail || "").match(/(\d+)\s*分钟/);
+    if (m) todayMin += Number(m[1]) || 0;
+  });
+  const totalMin = Number(statsData && statsData.focusMinutes) || 0;
+
+  statBox.innerHTML = `
+    <div class="focus-stat"><div class="fs-num">${todayMin}</div><div class="fs-label">今日专注 · 分钟</div></div>
+    <div class="focus-stat"><div class="fs-num">${totalMin}</div><div class="fs-label">累计专注 · 分钟</div></div>`;
+
+  const recent = focusLogs.sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 3);
+  recBox.innerHTML = recent.length
+    ? `<div class="fr-title">最近专注</div>` + recent.map((l) =>
+        `<div class="fr-item"><span>${escapeHtml(l.detail || "专注")}</span><span class="fr-min">${escapeHtml(l.time || "")}</span></div>`).join("")
+    : "";
+}
 
 function startFocus() {
   const minStr = prompt("请输入专注时间（分钟）：", "25");
@@ -3623,6 +3772,12 @@ document.addEventListener("click", async (e) => {
   const id = btn.dataset.id;
 
   // SUB端
+  if (act === "toggle-orders") {
+    const box = $("#subStoreOrders");
+    box.dataset.expanded = box.dataset.expanded === "1" ? "0" : "1";
+    renderSubStoreOrders();
+    return;
+  }
   if (act === "apply-daily" || act === "reapply-daily") {
     if (!isSub) return;
     return openSubApplyDialog("daily", id);
@@ -3823,8 +3978,10 @@ document.addEventListener("click", async (e) => {
 let currentSignTarget = "";
 let isSigned = false;
 
-function stopWarningEffects() {
-  if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
+let activeWarn = null;   // 当前未处理的警告 {id,text,requireText,duration,penalty,penaltyCount,remain}
+
+function stopWarningEffects(keepTimer) {
+  if (!keepTimer && warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
   stopWarningChime();
   if (vibrateInterval) { clearInterval(vibrateInterval); vibrateInterval = null; }
   try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
@@ -3832,7 +3989,26 @@ function stopWarningEffects() {
   if (card) card.classList.remove("shake-active");
 }
 
-function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0, penaltyCount = 1) {
+function updateWarnBar() {
+  const t = $("#warnBarTime");
+  if (!t) return;
+  if (!activeWarn) { t.textContent = ""; return; }
+  t.textContent = activeWarn.remain > 0 ? `剩余 ${activeWarn.remain}s` : "已超时";
+}
+function showWarnBar() {
+  const bar = $("#warnBar");
+  if (!bar) return;
+  if (activeWarn) bar.classList.add("show");
+  updateWarnBar();
+}
+function hideWarnBar() {
+  const bar = $("#warnBar");
+  if (bar) bar.classList.remove("show");
+  const t = $("#warnBarTime");
+  if (t) t.textContent = "";
+}
+
+function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0, penaltyCount = 1, resume = false) {
   const dialog = $("#warnDialog");
   const card = $("#warnCard");
   const textEl = $("#warnText");
@@ -3842,10 +4018,20 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   const signTargetEl = $("#warnSignTarget");
   const signInput = $("#warnSignInput");
 
-  stopWarningEffects();   // 新警告覆盖旧警告时先把上一轮效果清干净
+  const isResume = !!(resume && activeWarn && activeWarn.id === warnId);
+
+  if (!isResume) {
+    const secs = Math.max(5, Number(duration) || 60);
+    activeWarn = {
+      id: warnId, text: text, requireText: requireText || "",
+      duration: secs, penalty: penalty, penaltyCount: penaltyCount, remain: secs
+    };
+  }
+
+  stopWarningEffects(isResume);
 
   textEl.textContent = text;
-  
+
   currentSignTarget = requireText || "";
   isSigned = !currentSignTarget;
 
@@ -3854,7 +4040,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
     signTargetEl.textContent = currentSignTarget;
     signInput.value = "";
     signInput.disabled = false;
-    
+
     ackBtn.disabled = true;
     ackBtn.textContent = "请先完成文字签押";
 
@@ -3877,7 +4063,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
 
   card.classList.add("shake-active");
   playWarningChime();
-  
+
   if (navigator.vibrate) {
     try {
       navigator.vibrate([500, 200, 500, 200, 1000]);
@@ -3887,32 +4073,38 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
     } catch (e) {}
   }
 
-  let remain = Math.max(5, Number(duration) || 60);
-  timerEl.innerHTML = `${remain}<span>s</span>`;
+  const shownNow = Math.max(activeWarn.remain, 0);
+  timerEl.innerHTML = shownNow > 0 ? `${shownNow}<span>s</span>` : "已超时";
 
   openDialog(dialog);
+  showWarnBar();
 
+  if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
   warnDialogTimer = setInterval(() => {
-    remain--;
-    timerEl.innerHTML = `${Math.max(remain, 0)}<span>s</span>`;
-    if (remain <= 0) {
+    if (!activeWarn) { clearInterval(warnDialogTimer); warnDialogTimer = null; return; }
+    activeWarn.remain--;
+    const left = Math.max(activeWarn.remain, 0);
+    timerEl.innerHTML = left > 0 ? `${left}<span>s</span>` : "已超时";
+    updateWarnBar();
+    if (left <= 0) {
       clearInterval(warnDialogTimer);
       warnDialogTimer = null;
-      timerEl.innerHTML = `已超时`;
-      stopWarningEffects();          // 时间到就停掉声音震动，弹窗保留待确认
-      handleTimeoutPenalty(warnId, penalty, penaltyCount);
+      stopWarningEffects(true);      // 时间到就停声音震动
+      handleTimeoutPenalty(activeWarn.id, activeWarn.penalty, activeWarn.penaltyCount);
     }
   }, 1000);
 
   ackBtn.onclick = () => {
-    if (currentSignTarget && !isSigned) {
+    const timedOut = activeWarn && activeWarn.remain <= 0;
+    if (currentSignTarget && !isSigned && !timedOut) {
       toast("请完整打出要求的文字", "err");
       return;
     }
-    
+
     stopWarningEffects();
     dialog.close();
-    
+    hideWarnBar();
+
     if (warnId) {
       try {
         let acked = JSON.parse(localStorage.getItem('acked_warnings') || '[]');
@@ -3922,14 +4114,21 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
         }
       } catch (e) {}
     }
+    activeWarn = null;
+  };
+
+  const laterBtn = $("#warnLater");
+  if (laterBtn) laterBtn.onclick = () => {
+    stopWarningEffects(true);   // 保留计时，超时照样罚
+    dialog.close();
+    showWarnBar();
   };
 }
 
 async function handleTimeoutPenalty(warnId, penalty, penaltyCount = 1) {
   if (isDom) return;
   if (!warnId || !penalty || Number(penalty) <= 0) return;
-  const dialog = $("#warnDialog");
-  if (!dialog.open) return;   // 已被确认过就不罚
+  // 关掉弹窗也要罚：靠 penalized 列表去重，不看弹窗是否还开着
   
   let penalized = [];
   try { penalized = JSON.parse(localStorage.getItem('penalized_warnings') || '[]'); } catch(e) {}
