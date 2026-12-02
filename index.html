@@ -114,6 +114,12 @@
     color:#fca5a5;font-size:13px;padding:9px 18px;text-align:center;font-weight:600;
   }
 
+  /* 历史浏览提示 */
+  .history-hint{
+    background:rgba(108,140,255,.10);border-bottom:1px solid rgba(108,140,255,.25);
+    color:#c7d2fe;font-size:12.5px;padding:8px 18px;text-align:center;font-weight:600;
+  }
+
   /* ---------- 布局 ---------- */
   .container{max-width:1180px;margin:0 auto;padding:22px 18px 80px}
   .grid-main{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -417,6 +423,9 @@
   <div id="frozenBanner" class="frozen-banner hidden">
     ❄ 面板已被冻结，当前仅可查看日历与历史记录，所有申请与交互已锁定。
   </div>
+
+  <!-- 历史浏览提示（SUB 端） -->
+  <div id="historyHint" class="history-hint hidden"></div>
 
   <!-- 主体 -->
   <div class="container" id="appRoot">
@@ -744,7 +753,8 @@ const firebaseConfig = {
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
 import {
-  getDatabase, ref, onValue, set, update, push, serverTimestamp, remove, onDisconnect, get
+  getDatabase, ref, onValue, set, update, push, serverTimestamp, remove, onDisconnect, get,
+  runTransaction, increment
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
 const TZ = "Asia/Shanghai";
@@ -771,12 +781,21 @@ function escapeHtml(str) {
 const params = new URLSearchParams(location.search);
 const role = params.get("role") === "sub" ? "sub" : "dom";
 const isDom = role === "dom";
+const isSub = !isDom;
 
 let app, db;
 try {
   app = initializeApp(firebaseConfig);
   db = getDatabase(app);
 } catch (e) { console.error("Firebase 初始化失败", e); }
+
+/* SUB 端日期边界：只能看今天及以前，只有今天可互动 */
+function isToday() { return selectedDate === todayKey(); }
+function clampDateForSub(key) {
+  if (!key) return key;
+  if (isSub && key > todayKey()) return todayKey();   // YYYY-MM-DD 可直接字符串比较
+  return key;
+}
 
 let selectedDate = todayKey();
 let currentDaily = {};
@@ -800,26 +819,75 @@ let currentPenalties = 0;
 let storeItems = {};
 let storeOrders = {};
 
+let dateTracker = todayKey();   // 用于跨天检测
+let rejectOpenId = null;      // 当前展开的驳回面板
+let rejectDraft = "";         // 驳回理由草稿，避免重渲染丢失
+const reviewLocks = new Set(); // 审核防连点
+const autoFailInFlight = new Set();
+const imageCache = new Map();  // 图片凭证缓存
+
+function openDialog(el) {
+  if (!el) return;
+  if (el.open) el.close();
+  try { el.showModal(); } catch (e) { console.error("弹窗打开失败", e); }
+}
+
 /* ============================================================
    登录验证 & 定位 & 状态
    ============================================================ */
+/* 注意：前端口令只是"界面锁"，不是真正的安全边界。
+   真正的数据安全必须靠 Firebase 实时数据库规则（见交付说明）。 */
+const PASS_HASH = {
+  dom: "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3", // 原口令
+  sub: "8d23cf6c86e834a7aa6eded54c26ce2bb2e74903538c61bdd5d2197997ab2f72"  // 原口令
+};
+
+/* 无 SubtleCrypto（非安全上下文）时的降级摘要，避免口令以明文出现在源码里 */
+const FNV_HASH = { dom: "7238631b", sub: "3a4b62b3" };
+function fnv1a(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(16);
+}
+
+async function matchPass(roleKey, pass) {
+  if (window.crypto && window.crypto.subtle) {
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pass));
+      const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      return hex === PASS_HASH[roleKey];
+    } catch (e) { /* 落到降级摘要 */ }
+  }
+  return fnv1a(pass) === FNV_HASH[roleKey];
+}
+
 function initLogin() {
   const tip = $("#loginRoleTip");
   tip.textContent = isDom ? "当前为 DOM 管理端，请输入管理账号" : "当前为 SUB 端，请输入成员账号";
   
   const targetUser = isDom ? "dom" : "sub";
-  const targetPass = isDom ? "123" : "321";
 
-  const doLogin = () => {
+  let loggingIn = false;
+  const doLogin = async () => {
+    if (loggingIn) return;
+    loggingIn = true;
     const u = $("#loginUser").value.trim();
-    const p = $("#loginPass").value.trim();
-    if (u === targetUser && p === targetPass) {
-      $("#loginOverlay").classList.add("hidden");
-      $("#mainApp").classList.remove("hidden");
-      bootApp();
-    } else {
-      toast("账号或密码错误", "err");
-    }
+    const p = $("#loginPass").value;
+    let ok = false;
+    try {
+      ok = (u === targetUser) && await matchPass(targetUser, p);
+    } catch (e) { ok = false; }
+    loggingIn = false;
+
+    if (!ok) return toast("账号或密码错误", "err");
+    if (!db) return toast("数据库连接失败，请检查网络后刷新重试", "err");
+
+    $("#loginOverlay").classList.add("hidden");
+    $("#mainApp").classList.remove("hidden");
+    bootApp();
   };
 
   $("#loginBtn").onclick = doLogin;
@@ -827,17 +895,28 @@ function initLogin() {
   $("#loginUser").onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
 }
 
+let locWatchId = null;
+let lastLocPush = 0;
 function requestLocation() {
-  if (!navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      const lat = pos.coords.latitude;
-      const lng = pos.coords.longitude;
-      set(ref(db, "global/sub_location"), { lat, lng, time: nowHHmm(), ts: Date.now() });
-    },
-    (err) => { console.log("定位失败或被拒绝：", err.message); },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-  );
+  if (!navigator.geolocation || locWatchId !== null) return;
+  const push = (pos) => {
+    const now = Date.now();
+    if (now - lastLocPush < 60000) return;   // 最多 1 分钟写一次，避免刷库
+    lastLocPush = now;
+    const lat = pos.coords.latitude;
+    const lng = pos.coords.longitude;
+    set(ref(db, "global/sub_location"), { lat, lng, time: nowHHmm(), ts: Date.now() }).catch(() => {});
+  };
+  try {
+    locWatchId = navigator.geolocation.watchPosition(
+      push,
+      (err) => { console.log("定位失败或被拒绝：", err.message); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  } catch (e) {
+    console.log("定位不可用", e);
+    navigator.geolocation.getCurrentPosition(push, () => {}, { timeout: 10000 });
+  }
 }
 
 function initSubStatus() {
@@ -915,10 +994,24 @@ function initRoleUI() {
 
 const calDateInput = $("#calDate");
 function setSelectedDate(key) {
-  selectedDate = key;
-  calDateInput.value = key;
+  if (!key) return;
+  const safeKey = clampDateForSub(key);
+  if (safeKey !== key) toast("SUB 端只能查看今天及以前的记录", "err");
+  selectedDate = safeKey;
+  calDateInput.value = safeKey;
+  rejectOpenId = null;
+  rejectDraft = "";
   bindDateData();
   renderAll();
+  renderMood();
+  updateHistoryHint();
+}
+function updateHistoryHint() {
+  const hint = $("#historyHint");
+  if (!hint) return;
+  const show = isSub && !isToday();
+  hint.classList.toggle("hidden", !show);
+  if (show) hint.textContent = `📖 正在查看 ${selectedDate} 的历史记录，仅可浏览 · 回到今天才能打卡与申请`;
 }
 function shiftDate(delta) {
   const d = new Date(selectedDate + "T00:00:00+08:00");
@@ -928,10 +1021,11 @@ function shiftDate(delta) {
 }
 function initCalendar() {
   calDateInput.value = selectedDate;
+  if (isSub) calDateInput.max = todayKey();
   $("#calPrev").onclick = () => shiftDate(-1);
   $("#calNext").onclick = () => shiftDate(1);
   $("#calToday").onclick = () => setSelectedDate(todayKey());
-  calDateInput.onchange = () => { if (calDateInput.value) setSelectedDate(calDateInput.value); };
+  calDateInput.onchange = () => { if (calDateInput.value) setSelectedDate(calDateInput.value); else calDateInput.value = selectedDate; };
   setInterval(() => {
     $("#liveClock").textContent = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
   }, 1000);
@@ -958,16 +1052,20 @@ const storeOrdersRef = () => ref(db, "global/store/orders");
 
 async function addLog(action, detail) {
   if (!db) return;
-  const logRef = push(logsRef());
-  await set(logRef, { role: isDom ? "dom" : "sub", action, detail: detail || "", time: nowHHmm(), ts: serverTimestamp() });
+  try {
+    const logRef = push(logsRef());
+    await set(logRef, { role: isDom ? "dom" : "sub", action, detail: detail || "", time: nowHHmm(), ts: Date.now() });
+  } catch (e) { console.warn("写日志失败", e); }
 }
 
 function startGlobalTimer() {
   setInterval(() => {
     const now = Date.now();
+
     document.querySelectorAll('.countdown-timer').forEach(el => {
       const deadline = Number(el.dataset.deadline);
       const diff = deadline - now;
+      if (!deadline || isNaN(deadline)) { el.textContent = ""; return; }
       if (diff <= 0) {
         el.textContent = "已超时";
         el.classList.add('expired');
@@ -976,45 +1074,82 @@ function startGlobalTimer() {
         const m = Math.floor((diff % 3600000) / 60000);
         const s = Math.floor((diff % 60000) / 1000);
         el.textContent = `剩余: ${h}时${m}分${s}秒`;
+        el.classList.remove('expired');
       }
     });
 
-    Object.entries(currentDaily).forEach(([id, t]) => {
-      if (t.type === 'limited' && now > t.deadline) {
-        const st = t.submission ? t.submission.status : null;
-        // 只要没通过且没判负，一律超时判负
-        if (st !== 'approved' && st !== 'failed') {
-          set(ref(db, `${dateRoot()}/dailyTasks/${id}/submission`), {
-            text: '倒计时结束，自动判负',
-            status: 'failed',
-            time: nowHHmm(),
-            ts: Date.now()
-          }).then(async () => {
-            await addLog("系统自动判负", `限时任务超时: ${t.name}`);
-            await updateScore(-Number(t.minus || 0));
-            await addPenalty();
-          });
-        }
+    if (isDom) renderSubStatus();
+
+    const tk = todayKey();
+    // 跨天处理：SUB 端一直停在"今天"的，自动跟到新的一天
+    if (tk !== dateTracker) {
+      const stayOnToday = selectedDate === dateTracker;
+      dateTracker = tk;
+      if (isSub) {
+        calDateInput.max = tk;
+        if (stayOnToday) setSelectedDate(tk);
+        else updateHistoryHint();
       }
+    }
+
+    // 自动判负：只看"今天"，避免翻历史日期就掉分；事务保证多端也只扣一次
+    if (selectedDate !== tk) return;
+    Object.entries(currentDaily).forEach(([id, t]) => {
+      if (!t || t.type !== 'limited' || !t.deadline) return;
+      if (now <= Number(t.deadline)) return;
+      const st = t.submission ? t.submission.status : null;
+      if (st === 'approved' || st === 'failed') return;
+      autoFailTask(selectedDate, id, t);
     });
   }, 1000);
 }
 
+async function autoFailTask(dateKey, id, t) {
+  const key = `${dateKey}/${id}`;
+  if (autoFailInFlight.has(key)) return;
+  autoFailInFlight.add(key);
+  try {
+    const subRef = ref(db, `dates/${dateKey}/dailyTasks/${id}/submission`);
+    const res = await runTransaction(subRef, (cur) => {
+      const status = cur && cur.status;
+      if (status === 'approved' || status === 'failed') return; // 中止，已被处理
+      const base = cur || {};
+      return {
+        ...base,
+        text: base.text || '倒计时结束，自动判负',
+        status: 'failed',
+        reason: base.reason || '倒计时结束，未在限时内通过审核',
+        time: nowHHmm(),
+        ts: Date.now()
+      };
+    });
+    if (!res.committed) return;   // 另一端已经判负，不重复扣分
+
+    addLog("系统自动判负", `限时任务超时: ${t.name || ""}`);
+    updateScore(-Number(t.minus || 0));
+    addPenalty();
+    toast(`限时任务「${t.name || ""}」已超时判负`, "err");
+  } catch (e) {
+    console.error("自动判负失败", e);
+  } finally {
+    autoFailInFlight.delete(key);
+  }
+}
+
+/* 服务端原子自增，避免并发读改写丢分 */
 async function updateScore(delta) {
   if (!db) return;
+  const d = Number(delta) || 0;
+  if (!d) return;
   try {
-    const snap = await get(globalScoreRef());
-    const current = snap.val() || 0;
-    await set(globalScoreRef(), current + delta);
+    await set(globalScoreRef(), increment(d));
   } catch (e) { console.error("更新分数失败", e); }
 }
 
 async function addPenalty() {
   if (!db) return;
   try {
-    const snap = await get(globalPenaltyRef());
-    const current = snap.val() || 0;
-    await set(globalPenaltyRef(), current + 1);
+    await set(globalPenaltyRef(), increment(1));
   } catch (e) { console.error("更新惩罚次数失败", e); }
 }
 
@@ -1097,46 +1232,53 @@ function initGlobalListeners() {
   if (isDom) {
     onValue(globalLocationRef(), (snap) => {
       const loc = snap.val();
-      if (loc && loc.lat && loc.lng) {
+      if (loc && loc.lat != null && loc.lng != null) {
         renderMap(loc.lat, loc.lng, loc.time);
       }
     });
 
     onValue(globalStatusRef(), (snap) => {
-      const st = snap.val();
-      const dot = $("#subStatusDot");
-      const txt = $("#subStatusText");
-      if (!st) {
-        dot.className = "status-dot offline";
-        txt.textContent = "SUB 离线";
-        return;
-      }
-      const now = Date.now();
-      if (now - st.lastActive > 25000 || st.state === 'offline') {
-        dot.className = "status-dot offline";
-        txt.textContent = "SUB 离线";
-      } else if (st.state === 'away') {
-        dot.className = "status-dot away";
-        txt.textContent = "SUB 离开";
-      } else {
-        dot.className = "status-dot online";
-        txt.textContent = "SUB 在线";
-      }
+      subStatusData = snap.val();
+      renderSubStatus();
     });
   }
+}
+
+let subStatusData = null;
+function renderSubStatus() {
+  if (!isDom) return;
+  const dot = $("#subStatusDot");
+  const txt = $("#subStatusText");
+  if (!dot || !txt) return;
+  const st = subStatusData;
+  let cls = "status-dot offline", text = "SUB 离线";
+  if (st) {
+    const last = Number(st.lastActive) || 0;
+    const stale = Date.now() - last > 25000;
+    if (st.state === 'offline' || stale) { cls = "status-dot offline"; text = "SUB 离线"; }
+    else if (st.state === 'away') { cls = "status-dot away"; text = "SUB 离开"; }
+    else { cls = "status-dot online"; text = "SUB 在线"; }
+  }
+  if (dot.className !== cls) dot.className = cls;
+  if (txt.textContent !== text) txt.textContent = text;
 }
 
 /* ============================================================
    渲染部分 (通用)
    ============================================================ */
 function renderMood() {
+  const editable = isSub && !frozen && isToday();
   document.querySelectorAll('.mood-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.mood === currentMood);
+    if (isSub) btn.disabled = !editable;
   });
-  if (currentMood) {
-    $("#moodStatus").textContent = isDom ? `SUB 端今天的心情：${currentMood}` : `你今天打卡了：${currentMood}`;
+  const tipEl = $("#moodStatus");
+  if (isDom) {
+    tipEl.textContent = currentMood ? `SUB 端今天的心情：${currentMood}` : "SUB 端今天还没有打卡";
+  } else if (!isToday()) {
+    tipEl.textContent = "历史日期不可打卡，切回今天即可";
   } else {
-    $("#moodStatus").textContent = isDom ? "SUB 端今天还没有打卡" : "点击上方表情打卡";
+    tipEl.textContent = currentMood ? `你今天打卡了：${currentMood}` : "点击上方表情打卡";
   }
 }
 
@@ -1149,16 +1291,64 @@ function renderMap(lat, lng, time) {
   $("#mapLinkWrap").classList.remove("hidden");
 }
 
+/* ---------- 图片凭证（单独存 global/images，避免任务列表被 base64 撑爆） ---------- */
+function imageHtml(sub) {
+  if (!sub) return "";
+  if (sub.imageId) {
+    const id = escapeHtml(sub.imageId);
+    const cached = imageCache.get(sub.imageId);
+    return `<div style="margin-top:6px;"><img ${cached ? `src="${cached}"` : ""} data-img-id="${id}" alt="凭证" style="max-width:100%;max-height:150px;border-radius:6px;cursor:pointer;" onclick="if(this.src)window.open(this.src)"></div>`;
+  }
+  if (sub.image) {
+    return `<div style="margin-top:6px;"><img src="${sub.image}" style="max-width:100%;max-height:150px;border-radius:6px;cursor:pointer;" onclick="window.open(this.src)"></div>`;
+  }
+  return "";
+}
+
+async function hydrateImages(root) {
+  if (!root || !db) return;
+  const imgs = Array.from(root.querySelectorAll("img[data-img-id]"));
+  for (const img of imgs) {
+    const id = img.dataset.imgId;
+    if (!id || img.getAttribute("src")) continue;
+    if (imageCache.has(id)) { img.src = imageCache.get(id); continue; }
+    try {
+      const snap = await get(ref(db, `global/images/${id}`));
+      const val = snap.val();
+      if (typeof val === "string" && val) {
+        imageCache.set(id, val);
+        img.src = val;
+      } else if (img.parentElement) {
+        img.parentElement.innerHTML = `<span style="font-size:11px;color:var(--muted)">（图片凭证已被清理）</span>`;
+      }
+    } catch (e) { console.warn("加载图片失败", e); }
+  }
+}
+
+async function saveImage(base64) {
+  if (!base64) return null;
+  const imgRef = push(ref(db, "global/images"));
+  await set(imgRef, base64);
+  return imgRef.key;
+}
+
 function renderDaily() {
   const list = $("#dailyList");
   const entries = Object.entries(currentDaily).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
   $("#dailyCount").textContent = entries.length;
 
+  // 重渲染前保存正在输入的驳回理由
+  if (isDom) {
+    const cur = list.querySelector("[data-reason-input]");
+    if (cur) rejectDraft = cur.value;
+  }
+
   if (!entries.length) {
-    list.innerHTML = `<div class="empty">${isDom ? "暂无任务，在上方发布一个吧" : "今日暂无任务"}</div>`;
+    list.innerHTML = `<div class="empty">${isDom ? "暂无任务，在上方发布一个吧" : (isToday() ? "今日暂无任务" : "这一天没有任务记录")}</div>`;
     return;
   }
 
+  const readonly = isSub && !isToday();
   list.innerHTML = entries.map(([id, t]) => {
     const st = t.submission || {};
     const status = st.status || "pending";
@@ -1173,18 +1363,19 @@ function renderDaily() {
     let countdownHtml = "";
     // 只要不是通过或不合格，就显示倒计时（包括被驳回的情况）
     if (t.type === 'limited' && (!t.submission || (status !== 'approved' && status !== 'failed'))) {
-      countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-deadline="${t.deadline}">计算中...</span></div>`;
+      countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-deadline="${t.deadline || 0}">计算中...</span></div>`;
     }
 
     let subAction = "";
-    if (!isDom && !frozen) {
-      if (!t.submission && (t.type !== 'limited' || Date.now() < t.deadline)) {
+    if (isSub && !frozen && isToday()) {
+      if (!t.submission && (t.type !== 'limited' || Date.now() < Number(t.deadline || 0))) {
         subAction = `<button class="btn sm" data-act="apply-daily" data-id="${id}">申请完成</button>`;
-      } else if (status === "rejected") {
+      } else if (status === "rejected" && (t.type !== 'limited' || Date.now() < Number(t.deadline || 0))) {
         subAction = `<button class="btn sm ghost" data-act="reapply-daily" data-id="${id}">重新申请</button>`;
       }
     }
-    if (!isDom && frozen && !t.submission) subAction = `<button class="btn sm" disabled>已冻结</button>`;
+    if (isSub && frozen && !t.submission) subAction = `<button class="btn sm" disabled>已冻结</button>`;
+    if (readonly && !isDom) subAction = "";
 
     let domAction = "";
     if (isDom) {
@@ -1213,7 +1404,7 @@ function renderDaily() {
       submissionHtml = `
         <div style="font-size:12px;color:var(--muted);background:rgba(255,255,255,.03);padding:8px 10px;border-radius:8px;margin-top:2px">
           <div>📝 申请说明：${escapeHtml(t.submission.text || "（无文字）")}</div>
-          ${t.submission.image ? `<div style="margin-top:6px;"><img src="${t.submission.image}" style="max-width:100%;max-height:150px;border-radius:6px;cursor:pointer;" onclick="window.open(this.src)"></div>` : ""}
+          ${imageHtml(t.submission)}
           ${t.submission.reason ? `<div style="margin-top:4px;color:#fca5a5">驳回理由：${escapeHtml(t.submission.reason)}</div>` : ""}
         </div>
       `;
@@ -1239,6 +1430,35 @@ function renderDaily() {
       </div>
     `;
   }).join("");
+
+  // 恢复驳回面板与草稿
+  if (isDom && rejectOpenId) {
+    const bar = list.querySelector(`[data-reason-for="${rejectOpenId}"]`);
+    if (bar) {
+      bar.classList.remove("hidden");
+      const input = bar.querySelector(`[data-reason-input="${rejectOpenId}"]`);
+      if (input) input.value = rejectDraft || "";
+    } else if (!currentDaily[rejectOpenId]) {
+      rejectOpenId = null;
+      rejectDraft = "";
+    }
+  }
+
+  hydrateImages(list);
+}
+
+/* 成就达成记录：新结构 a.submission；兼容旧结构 a.submissions[date] */
+function achSubmission(a) {
+  if (!a) return null;
+  if (a.submission) return a.submission;
+  const subs = a.submissions;
+  if (!subs) return null;
+  const keys = Object.keys(subs).sort();
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const s = subs[keys[i]];
+    if (s && s.status === 'approved') return s;
+  }
+  return null;
 }
 
 function renderAchievements() {
@@ -1251,35 +1471,31 @@ function renderAchievements() {
     return;
   }
 
+  // 成就为永久记录：达成一次即终身达成，不会按日期重复领奖
   const activeAchs = [];
   const completedAchs = [];
-
   entries.forEach(([id, a]) => {
-    const submission = a.submissions ? a.submissions[selectedDate] : null;
-    if (submission && submission.status === "approved") {
-      completedAchs.push([id, a]);
-    } else {
-      activeAchs.push([id, a]);
-    }
+    const submission = achSubmission(a);
+    if (submission && submission.status === "approved") completedAchs.push([id, a]);
+    else activeAchs.push([id, a]);
   });
 
   const renderAchItem = (id, a) => {
-    const submission = a.submissions ? a.submissions[selectedDate] : null;
-    const st = submission || {};
-    const status = st.status || "pending";
+    const submission = achSubmission(a);
+    const status = (submission && submission.status) || "pending";
     const statusMap = {
       pending: `<span class="tag pending">待审核</span>`,
-      approved: `<span class="tag approved">已通过</span>`,
+      approved: `<span class="tag approved">已达成</span>`,
       rejected: `<span class="tag rejected">未通过</span>`
     };
     const statusHtml = submission ? (statusMap[status] || statusMap.pending) : "";
 
     let subAction = "";
-    if (!isDom && !frozen) {
+    if (isSub && !frozen && isToday()) {
       if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-id="${id}">申请达成</button>`;
       else if (status === "rejected") subAction = `<button class="btn sm ghost" data-act="reapply-ach" data-id="${id}">重新申请</button>`;
     }
-    if (!isDom && frozen && !submission) subAction = `<button class="btn sm" disabled>已冻结</button>`;
+    if (isSub && frozen && !submission) subAction = `<button class="btn sm" disabled>已冻结</button>`;
 
     let domAction = "";
     if (isDom) {
@@ -1296,11 +1512,12 @@ function renderAchievements() {
     }
 
     let submissionHtml = "";
-    if (submission && (submission.text || submission.image)) {
+    if (submission && (submission.text || submission.imageId || submission.image)) {
       submissionHtml = `
         <div style="font-size:12px;color:var(--muted);background:rgba(255,255,255,.03);padding:8px 10px;border-radius:8px;margin-top:2px">
           ${submission.text ? `<div>📝 申请说明：${escapeHtml(submission.text)}</div>` : ""}
-          ${submission.image ? `<div style="margin-top:6px;"><img src="${submission.image}" style="max-width:100%;max-height:150px;border-radius:6px;cursor:pointer;" onclick="window.open(this.src)"></div>` : ""}
+          ${imageHtml(submission)}
+          ${submission.status === "approved" && submission.date ? `<div style="margin-top:4px;font-size:11px">达成于 ${escapeHtml(submission.date)}</div>` : ""}
         </div>
       `;
     }
@@ -1312,7 +1529,7 @@ function renderAchievements() {
           ${statusHtml}
         </div>
         ${a.desc ? `<div class="item-desc">${escapeHtml(a.desc)}</div>` : ""}
-        <div class="item-score"><span>奖励 <b style="color:var(--green)">+${a.plus || 0}</b></span></div>
+        <div class="item-score"><span>奖励 <b style="color:var(--green)">+${a.plus || 0}</b>（常驻，仅可领取一次）</span></div>
         ${submissionHtml}
         <div class="item-actions">${subAction}${domAction}</div>
       </div>
@@ -1329,7 +1546,7 @@ function renderAchievements() {
   if (completedAchs.length > 0) {
     html += `
       <details>
-        <summary>✅ 今日已完成成就 (${completedAchs.length})</summary>
+        <summary>✅ 已达成成就 (${completedAchs.length})</summary>
         <div class="completed-list">
           ${completedAchs.map(([id, a]) => renderAchItem(id, a)).join("")}
         </div>
@@ -1338,6 +1555,7 @@ function renderAchievements() {
   }
 
   list.innerHTML = html;
+  hydrateImages(list);
 }
 
 let latestEvalText = "";
@@ -1593,6 +1811,14 @@ function resetAchForm() {
   $("#aAddBtn").textContent = "添加成就";
   $("#aCancelBtn").classList.add("hidden");
 }
+/* 编辑限时任务时按剩余时间回填，避免一保存就把倒计时重置 */
+function fillLimitInputsFromDeadline(deadline) {
+  const diff = Math.max(0, Number(deadline || 0) - Date.now());
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  $("#dHours").value = String(h);
+  $("#dMins").value = String(Math.min(59, m));
+}
 
 function initDomHandlers() {
   if (!isDom) return;
@@ -1627,29 +1853,27 @@ function initDomHandlers() {
     const type = $("#dType").value;
     const plus = Number($("#dPlus").value) || 0;
     const minus = Number($("#dMinus").value) || 0;
+    const prev = editId ? currentDaily[editId] : null;
     
     if (!name) return toast("请填写任务名称", "err");
     if (plus < 0 || minus < 0) return toast("分数不能为负数", "err");
 
     let deadline = null;
     if (type === 'limited') {
+      // 编辑时输入框按"剩余时间"回填，不修改即等于沿用原截止时间
       const h = Number($("#dHours").value) || 0;
       const m = Number($("#dMins").value) || 0;
       const ms = (h * 3600000) + (m * 60000);
-      if (ms <= 0) return toast("限时时间必须大于0", "err");
-      if (editId) {
-        if (currentDaily[editId]?.submission && currentDaily[editId].submission.status === 'approved') {
-          deadline = currentDaily[editId].deadline; 
-        } else {
-          deadline = Date.now() + ms;
-        }
-      } else {
+      if (ms > 0) {
         deadline = Date.now() + ms;
+      } else if (prev && prev.deadline) {
+        deadline = prev.deadline;
+      } else {
+        return toast("限时时间必须大于0", "err");
       }
     }
 
-    const data = { name, desc, type, plus, minus };
-    if (type === 'limited') data.deadline = deadline;
+    const data = { name, desc, type, plus, minus, deadline };
 
     try {
       if (editId) {
@@ -1729,32 +1953,40 @@ function initDomHandlers() {
       const datesData = snap.val() || {};
       let count = 0;
       const updates = {};
+
+      const strip = (sub, path) => {
+        if (!sub) return;
+        if (sub.image) { updates[`${path}/image`] = null; count++; }
+        if (sub.imageId) { updates[`${path}/imageId`] = null; count++; }
+      };
       
       Object.keys(datesData).forEach(dateKey => {
         const tasks = datesData[dateKey].dailyTasks || {};
         Object.keys(tasks).forEach(taskId => {
-          if (tasks[taskId].submission && tasks[taskId].submission.image) {
-            updates[`dates/${dateKey}/dailyTasks/${taskId}/submission/image`] = null;
-            count++;
-          }
+          strip(tasks[taskId].submission, `dates/${dateKey}/dailyTasks/${taskId}/submission`);
         });
       });
       
       const achSnap = await get(ref(db, 'global/achievements'));
       const achData = achSnap.val() || {};
       Object.keys(achData).forEach(achId => {
-        const subs = achData[achId].submissions || {};
+        const a = achData[achId] || {};
+        strip(a.submission, `global/achievements/${achId}/submission`);
+        const subs = a.submissions || {};   // 兼容旧结构
         Object.keys(subs).forEach(dateKey => {
-          if (subs[dateKey].image) {
-            updates[`global/achievements/${achId}/submissions/${dateKey}/image`] = null;
-            count++;
-          }
+          strip(subs[dateKey], `global/achievements/${achId}/submissions/${dateKey}`);
         });
       });
+
+      // 图片本体单独存放在 global/images，一并清空
+      const imgSnap = await get(ref(db, 'global/images'));
+      const hasImgs = imgSnap.exists();
+      if (hasImgs) updates['global/images'] = null;
       
-      if (count > 0) {
+      if (count > 0 || hasImgs) {
         await update(ref(db), updates);
-        toast(`成功清理了 ${count} 张图片`, "ok");
+        imageCache.clear();
+        toast(`成功清理了 ${count} 条图片凭证`, "ok");
       } else {
         toast("没有找到需要清理的图片", "ok");
       }
@@ -1795,7 +2027,7 @@ function initDomHandlers() {
     $("#domWarnSign").value = "";
     $("#domWarnDuration").value = "60";
     $("#domWarnPenalty").value = "10";
-    $("#domWarnDialog").showModal();
+    openDialog($("#domWarnDialog"));
   };
   
   $("#domWarnCancel").onclick = () => $("#domWarnDialog").close();
@@ -1835,7 +2067,7 @@ function initDomHandlers() {
     $("#sItemName").value = "";
     $("#sItemCost").value = "50";
     $("#sItemDesc").value = "";
-    $("#domStoreDialog").showModal();
+    openDialog($("#domStoreDialog"));
   };
   $("#domStoreClose").onclick = () => $("#domStoreDialog").close();
 
@@ -1860,13 +2092,20 @@ function initDomHandlers() {
    SUB 端功能
    ============================================================ */
 function openSubApplyDialog(type, id) {
+  if (isDom) return;
   if (frozen) return toast("面板已冻结", "err");
-  
+  if (!isToday()) return toast("只能对今天的数据提交申请", "err");
+
   if (type === 'daily') {
     const t = currentDaily[id];
-    if (t.type === 'limited' && Date.now() > t.deadline) {
+    if (!t) return toast("任务不存在或已被删除", "err");
+    if (t.type === 'limited' && Date.now() > Number(t.deadline || 0)) {
       return toast("任务已超时，无法申请", "err");
     }
+  } else {
+    const a = currentAch[id];
+    if (!a) return toast("成就不存在或已被删除", "err");
+    if (achSubmission(a) && achSubmission(a).status === 'approved') return toast("该成就已经达成", "err");
   }
 
   currentApplyType = type;
@@ -1879,43 +2118,52 @@ function openSubApplyDialog(type, id) {
   $("#subImgPreview").classList.add("hidden");
   $("#subImgPreview").src = "";
   
-  $("#subApplyDialog").showModal();
+  openDialog($("#subApplyDialog"));
 }
 
 async function submitSubApply() {
+  if (isDom) return;
+  if (frozen) return toast("面板已冻结", "err");
+  if (!isToday()) return toast("只能对今天的数据提交申请", "err");
+
   const text = $("#subApplyText").value.trim();
   if (!text) return toast("请填写申请说明", "err");
 
+  const btn = $("#subApplySend");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = "提交中...";
+
   try {
+    const imageId = await saveImage(currentBase64Image);
+    const payload = { text, status: "pending", time: nowHHmm(), ts: Date.now() };
+    if (imageId) payload.imageId = imageId;
+
     if (currentApplyType === "daily") {
       const t = currentDaily[currentApplyId];
-      if (t.type === 'limited' && Date.now() > t.deadline) {
-        return toast("任务已超时，无法申请", "err");
-      }
-      await set(ref(db, `${dateRoot()}/dailyTasks/${currentApplyId}/submission`), { 
-        text, 
-        image: currentBase64Image || null,
-        status: "pending", 
-        time: nowHHmm(), 
-        ts: Date.now() 
-      });
-      await addLog("申请完成任务", currentDaily[currentApplyId]?.name || "");
+      if (!t) throw new Error("任务已被删除");
+      if (t.type === 'limited' && Date.now() > Number(t.deadline || 0)) throw new Error("任务已超时，无法申请");
+      await set(ref(db, `${dateRoot()}/dailyTasks/${currentApplyId}/submission`), payload);
+      await addLog("申请完成任务", t.name || "");
     } else {
-      await set(ref(db, `global/achievements/${currentApplyId}/submissions/${selectedDate}`), { 
-        text, 
-        image: currentBase64Image || null,
-        status: "pending", 
-        time: nowHHmm(), 
-        ts: Date.now() 
-      });
-      await addLog("申请达成成就", currentAch[currentApplyId]?.name || "");
+      const a = currentAch[currentApplyId];
+      if (!a) throw new Error("成就已被删除");
+      if (achSubmission(a) && achSubmission(a).status === 'approved') throw new Error("该成就已经达成");
+      payload.date = selectedDate;
+      await set(ref(db, `global/achievements/${currentApplyId}/submission`), payload);
+      await addLog("申请达成成就", a.name || "");
     }
     toast("申请已提交", "ok");
     $("#subApplyDialog").close();
-  } catch (e) { toast("提交失败: " + e.message, "err"); }
+  } catch (e) {
+    toast("提交失败: " + e.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "提交申请";
+  }
 }
 
-function compressImage(file, maxWidth = 600, quality = 0.6) {
+function compressImage(file, maxWidth = 640, quality = 0.55) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
@@ -1936,9 +2184,9 @@ function compressImage(file, maxWidth = 600, quality = 0.6) {
         ctx.drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
-      img.onerror = reject;
+      img.onerror = () => reject(new Error("图片解析失败"));
     };
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error("图片读取失败"));
   });
 }
 
@@ -1959,14 +2207,27 @@ function initSubHandlers() {
   $("#subApplyImg").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (!file.type || !file.type.startsWith("image/")) {
+      e.target.value = "";
+      return toast("请选择图片文件", "err");
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      e.target.value = "";
+      return toast("图片过大（超过 12MB），请先压缩", "err");
+    }
     toast("正在处理图片...", "ok");
     try {
       const base64 = await compressImage(file);
+      if (base64.length > 1500000) throw new Error("图片压缩后仍然过大");
       currentBase64Image = base64;
       $("#subImgPreview").src = base64;
       $("#subImgPreview").classList.remove("hidden");
     } catch (err) {
-      toast("图片处理失败", "err");
+      currentBase64Image = "";
+      $("#subImgPreview").classList.add("hidden");
+      toast("图片处理失败：" + (err.message || "请换一张图"), "err");
+    } finally {
+      e.target.value = "";
     }
   };
 
@@ -1988,10 +2249,12 @@ function initSubHandlers() {
 
   document.querySelectorAll('.mood-btn').forEach(btn => {
     btn.onclick = async () => {
+      if (frozen) return toast("面板已冻结", "err");
+      if (!isToday()) return toast("只能给今天打卡，请先回到今天", "err");
       const m = btn.dataset.mood;
       if (m === currentMood) return;
       try {
-        await set(moodRef(), { mood: m, time: nowHHmm() });
+        await set(moodRef(), { mood: m, time: nowHHmm(), ts: Date.now() });
         toast("心情打卡成功", "ok");
       } catch(e) { toast("打卡失败", "err"); }
     };
@@ -2002,37 +2265,47 @@ function initSubHandlers() {
    审核、事件委托
    ============================================================ */
 async function domReview(type, id, action, reason = "") {
+  if (!isDom) return;
   const isDaily = type === "daily";
+  const lockKey = `${type}:${id}`;
+  if (reviewLocks.has(lockKey)) return;      // 防连点重复计分
+  reviewLocks.add(lockKey);
+
   const targetRef = isDaily
     ? ref(db, `${dateRoot()}/dailyTasks/${id}/submission`)
-    : ref(db, `global/achievements/${id}/submissions/${selectedDate}`);
-  const name = isDaily ? (currentDaily[id]?.name || "") : (currentAch[id]?.name || "");
+    : ref(db, `global/achievements/${id}/submission`);
 
   try {
+    const target = isDaily ? currentDaily[id] : currentAch[id];
+    if (!target) throw new Error("记录不存在，请刷新");
+    const sub = target.submission;
+    const name = target.name || "";
+
+    if (!sub) throw new Error("申请记录不存在");
+    if (sub.status === "approved") throw new Error("该申请已通过，不能重复操作");
+
     if (action === "approve") {
       await update(targetRef, { status: "approved", reason: "" });
       await addLog("通过" + (isDaily ? "任务" : "成就"), name);
-      
-      if (isDaily) {
-        await updateScore(Number(currentDaily[id]?.plus || 0));
-      } else {
-        await updateScore(Number(currentAch[id]?.plus || 0));
-      }
+      await updateScore(Number(target.plus || 0));
     } else if (action === "reject") {
-      if (!reason.trim()) return toast("驳回需要填写理由", "err");
-      await update(targetRef, { status: "rejected", reason: reason.trim() });
-      await addLog("驳回" + (isDaily ? "任务" : "成就"), `${name}（理由：${reason.trim()}）`);
+      const r = (reason || "").trim();
+      if (!r) throw new Error("驳回需要填写理由");
+      await update(targetRef, { status: "rejected", reason: r });
+      await addLog("驳回" + (isDaily ? "任务" : "成就"), `${name}（理由：${r}）`);
     } else if (action === "fail") {
+      if (!isDaily) throw new Error("成就不能判不合格");
       await update(targetRef, { status: "failed", reason: "" });
       await addLog("判定不合格", name);
-      
-      if (isDaily) {
-        await updateScore(-Number(currentDaily[id]?.minus || 0));
-      }
+      await updateScore(-Number(target.minus || 0));
       await addPenalty();
     }
     toast("操作成功", "ok");
-  } catch (e) { toast("审核失败", "err"); }
+  } catch (e) {
+    toast("审核失败：" + (e.message || "请重试"), "err");
+  } finally {
+    reviewLocks.delete(lockKey);
+  }
 }
 
 document.addEventListener("click", async (e) => {
@@ -2042,9 +2315,17 @@ document.addEventListener("click", async (e) => {
   const id = btn.dataset.id;
 
   // SUB端
-  if (act === "apply-daily" || act === "reapply-daily") return openSubApplyDialog("daily", id);
-  if (act === "apply-ach" || act === "reapply-ach") return openSubApplyDialog("ach", id);
+  if (act === "apply-daily" || act === "reapply-daily") {
+    if (!isSub) return;
+    return openSubApplyDialog("daily", id);
+  }
+  if (act === "apply-ach" || act === "reapply-ach") {
+    if (!isSub) return;
+    return openSubApplyDialog("ach", id);
+  }
   if (act === "buy-item") {
+    if (!isSub) return;
+    if (frozen) return toast("面板已冻结", "err");
     const item = storeItems[id];
     if (!item) return toast("商品不存在", "err");
     if (currentScore < item.cost) return toast("积分不足", "err");
@@ -2074,16 +2355,36 @@ document.addEventListener("click", async (e) => {
   if (act === "reject-ach") return domReview("ach", id, "reject", "未通过");
 
   if (act === "reject-daily") {
-    document.querySelector(`[data-reason-for="${id}"]`).classList.toggle("hidden");
+    const bar = document.querySelector(`[data-reason-for="${id}"]`);
+    if (!bar) return;
+    const willOpen = bar.classList.contains("hidden");
+    // 同时只展开一个驳回面板
+    document.querySelectorAll("[data-reason-for]").forEach((el) => el.classList.add("hidden"));
+    if (willOpen) {
+      bar.classList.remove("hidden");
+      rejectOpenId = id;
+      rejectDraft = "";
+      const input = bar.querySelector(`[data-reason-input="${id}"]`);
+      if (input) { input.value = ""; input.focus(); }
+    } else {
+      rejectOpenId = null;
+      rejectDraft = "";
+    }
     return;
   }
   if (act === "confirm-reject-daily") {
-    const reason = document.querySelector(`[data-reason-input="${id}"]`).value.trim();
+    const input = document.querySelector(`[data-reason-input="${id}"]`);
+    const reason = input ? input.value.trim() : "";
     if (!reason) return toast("请填写驳回理由", "err");
+    rejectOpenId = null;
+    rejectDraft = "";
     return domReview("daily", id, "reject", reason);
   }
   if (act === "cancel-reject-daily") {
-    document.querySelector(`[data-reason-for="${id}"]`).classList.add("hidden");
+    const bar = document.querySelector(`[data-reason-for="${id}"]`);
+    if (bar) bar.classList.add("hidden");
+    rejectOpenId = null;
+    rejectDraft = "";
     return;
   }
 
@@ -2130,15 +2431,17 @@ document.addEventListener("click", async (e) => {
 
   if (act === "edit-daily") {
     const t = currentDaily[id];
+    if (!t) return toast("任务不存在，请刷新", "err");
     $("#dEditId").value = id;
     $("#dName").value = t.name; $("#dDesc").value = t.desc || "";
     $("#dType").value = t.type || "daily";
     $("#dPlus").value = t.plus; $("#dMinus").value = t.minus;
     if (t.type === 'limited') {
       $("#dLimitWrap").classList.remove("hidden");
-      $("#dHours").value = 0; $("#dMins").value = 30;
+      fillLimitInputsFromDeadline(t.deadline);
     } else {
       $("#dLimitWrap").classList.add("hidden");
+      $("#dHours").value = 0; $("#dMins").value = 30;
     }
     $("#dAddBtn").textContent = "保存修改";
     $("#dCancelBtn").classList.remove("hidden");
@@ -2174,6 +2477,15 @@ document.addEventListener("click", async (e) => {
 let currentSignTarget = "";
 let isSigned = false;
 
+function stopWarningEffects() {
+  if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
+  stopWarningChime();
+  if (vibrateInterval) { clearInterval(vibrateInterval); vibrateInterval = null; }
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+  const card = $("#warnCard");
+  if (card) card.classList.remove("shake-active");
+}
+
 function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0) {
   const dialog = $("#warnDialog");
   const card = $("#warnCard");
@@ -2183,6 +2495,8 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   const signBox = $("#warnSignBox");
   const signTargetEl = $("#warnSignTarget");
   const signInput = $("#warnSignInput");
+
+  stopWarningEffects();   // 新警告覆盖旧警告时先把上一轮效果清干净
 
   textEl.textContent = text;
   
@@ -2219,18 +2533,18 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
   playWarningChime();
   
   if (navigator.vibrate) {
-    navigator.vibrate([500, 200, 500, 200, 1000]);
-    if (vibrateInterval) clearInterval(vibrateInterval);
-    vibrateInterval = setInterval(() => {
+    try {
       navigator.vibrate([500, 200, 500, 200, 1000]);
-    }, 3000);
+      vibrateInterval = setInterval(() => {
+        try { navigator.vibrate([500, 200, 500, 200, 1000]); } catch (e) {}
+      }, 3000);
+    } catch (e) {}
   }
 
-  let remain = duration;
+  let remain = Math.max(5, Number(duration) || 60);
   timerEl.innerHTML = `${remain}<span>s</span>`;
 
-  if (warnDialogTimer) clearInterval(warnDialogTimer);
-  dialog.showModal();
+  openDialog(dialog);
 
   warnDialogTimer = setInterval(() => {
     remain--;
@@ -2238,6 +2552,8 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
     if (remain <= 0) {
       clearInterval(warnDialogTimer);
       warnDialogTimer = null;
+      timerEl.innerHTML = `已超时`;
+      stopWarningEffects();          // 时间到就停掉声音震动，弹窗保留待确认
       handleTimeoutPenalty(warnId, penalty);
     }
   }, 1000);
@@ -2248,11 +2564,7 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
       return;
     }
     
-    if (warnDialogTimer) { clearInterval(warnDialogTimer); warnDialogTimer = null; }
-    stopWarningChime();
-    card.classList.remove("shake-active");
-    if (navigator.vibrate) navigator.vibrate(0);
-    if (vibrateInterval) { clearInterval(vibrateInterval); vibrateInterval = null; }
+    stopWarningEffects();
     dialog.close();
     
     if (warnId) {
@@ -2269,9 +2581,9 @@ function showWarningDialog(text, requireText, warnId, duration = 60, penalty = 0
 
 async function handleTimeoutPenalty(warnId, penalty) {
   if (isDom) return;
-  if (!penalty || penalty <= 0) return;
+  if (!warnId || !penalty || Number(penalty) <= 0) return;
   const dialog = $("#warnDialog");
-  if (!dialog.open) return;
+  if (!dialog.open) return;   // 已被确认过就不罚
   
   let penalized = [];
   try { penalized = JSON.parse(localStorage.getItem('penalized_warnings') || '[]'); } catch(e) {}
@@ -2333,6 +2645,7 @@ function applyFrozenUI() {
   }
   renderDaily();
   renderAchievements();
+  renderMood();
 }
 
 /* ============================================================
@@ -2350,7 +2663,22 @@ function bootApp() {
   startGlobalTimer();
   setSelectedDate(todayKey());
 
-  if (!isDom) {
+  // 警告弹窗：禁止 Esc 关闭，关闭时统一清理声音/震动
+  const warnDlg = $("#warnDialog");
+  if (warnDlg) {
+    warnDlg.addEventListener("cancel", (e) => e.preventDefault());
+    warnDlg.addEventListener("close", () => stopWarningEffects());
+  }
+
+  // 驳回理由草稿（重渲染后仍能保留）
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t && typeof t.matches === "function" && t.matches("[data-reason-input]")) {
+      rejectDraft = t.value;
+    }
+  });
+
+  if (isSub) {
     requestLocation();
     initSubStatus();
   }
