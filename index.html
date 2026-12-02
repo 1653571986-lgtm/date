@@ -24,8 +24,7 @@
 
   /* ---------- 登录界面 ---------- */
   .login-overlay{
-    position:fixed;inset:0;z-index:9999;
-    background:var(--bg);
+    position:fixed;inset:0;z-index:9999; background:var(--bg);
     display:flex;align-items:center;justify-content:center;
   }
   .login-box{
@@ -33,121 +32,66 @@
     padding:30px 24px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:16px;
     box-shadow:0 10px 40px rgba(0,0,0,.5);
   }
-  .login-box h2{
-    font-size:18px;text-align:center;margin-bottom:6px;
-    display:flex;align-items:center;justify-content:center;gap:8px;
-  }
+  .login-box h2{font-size:18px;text-align:center;margin-bottom:6px;display:flex;align-items:center;justify-content:center;gap:8px;}
   .login-box .role-tip{text-align:center;font-size:12px;color:var(--muted);margin-top:-10px;}
-  .login-box input{
-    background:var(--panel2);border:1px solid var(--border);color:var(--text);
-    padding:11px 14px;border-radius:10px;font-size:14px;width:100%;
-  }
+  .login-box input{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px;width:100%;}
   .login-box input:focus{border-color:var(--accent)}
 
   /* ---------- 顶栏 ---------- */
   .topbar{
-    position:sticky;top:0;z-index:50;
-    background:rgba(15,17,23,.92);backdrop-filter:blur(12px);
-    border-bottom:1px solid var(--border);
-    padding:10px 18px;
+    position:sticky;top:0;z-index:50; background:rgba(15,17,23,.92);backdrop-filter:blur(12px);
+    border-bottom:1px solid var(--border); padding:10px 18px;
     display:flex;align-items:center;gap:14px;flex-wrap:wrap;
   }
   .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;letter-spacing:.3px}
   .brand-dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-  .role-badge{
-    font-size:11px;padding:3px 9px;border-radius:20px;font-weight:600;
-    background:var(--accent);color:#fff;
-  }
+  .role-badge{font-size:11px;padding:3px 9px;border-radius:20px;font-weight:600;background:var(--accent);color:#fff;}
   .role-badge.sub{background:var(--accent2)}
 
   /* 状态指示灯 */
-  .status-indicator {
-    display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);
-    padding:4px 10px; background:var(--panel2); border-radius:8px; border:1px solid var(--border);
-  }
+  .status-indicator { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); padding:4px 10px; background:var(--panel2); border-radius:8px; border:1px solid var(--border); }
   .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; }
   .status-dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse-green 2s infinite; }
   .status-dot.away { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
-  @keyframes pulse-green {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34,197,94, 0.7); }
-    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(34,197,94, 0); }
-    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34,197,94, 0); }
-  }
+  @keyframes pulse-green { 0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34,197,94, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(34,197,94, 0); } 100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34,197,94, 0); } }
 
   /* 积分面板 */
-  .score-board{
-    display:flex;align-items:center;gap:8px;background:var(--panel2);
-    padding:5px 14px;border-radius:10px;border:1px solid var(--border);
-    font-size:14px;font-weight:700; flex-wrap: wrap;
-  }
+  .score-board{display:flex;align-items:center;gap:8px;background:var(--panel2);padding:5px 14px;border-radius:10px;border:1px solid var(--border);font-size:14px;font-weight:700;flex-wrap: wrap; user-select: none;}
   .score-board span{color:var(--accent);font-size:18px}
   .penalty-board span{color:var(--red);font-size:18px; cursor: default;}
   .penalty-board.dom-editable span{cursor: pointer; text-decoration: underline dashed;}
 
   /* 日历 */
   .calendar-wrap{display:flex;align-items:center;gap:4px;margin-left:auto;flex-wrap:wrap}
-  .cal-btn{
-    width:30px;height:30px;border-radius:8px;background:var(--panel2);
-    color:var(--text);font-size:15px;display:flex;align-items:center;justify-content:center;
-    transition:.15s;
-  }
+  .cal-btn{width:30px;height:30px;border-radius:8px;background:var(--panel2);color:var(--text);font-size:15px;display:flex;align-items:center;justify-content:center;transition:.15s;}
   .cal-btn:hover{background:var(--border)}
-  .cal-date-input{
-    background:var(--panel2);border:1px solid var(--border);color:var(--text);
-    padding:5px 10px;border-radius:8px;font-size:13px;color-scheme:dark;
-  }
-  .cal-today{
-    padding:5px 12px;border-radius:8px;background:var(--panel2);color:var(--muted);
-    font-size:12px;font-weight:600;transition:.15s;
-  }
+  .cal-date-input{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:8px;font-size:13px;color-scheme:dark;}
+  .cal-today{padding:5px 12px;border-radius:8px;background:var(--panel2);color:var(--muted);font-size:12px;font-weight:600;transition:.15s;}
   .cal-today:hover{color:var(--text);background:var(--border)}
-  .cal-live{
-    font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;
-    padding:4px 10px;border-radius:8px;background:var(--panel2);
-    border:1px solid var(--border);
-  }
+  .cal-live{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding:4px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--border);}
 
   /* 冻结横幅 */
-  .frozen-banner{
-    background:linear-gradient(90deg,rgba(239,68,68,.18),rgba(239,68,68,.06));
-    border-bottom:1px solid rgba(239,68,68,.35);
-    color:#fca5a5;font-size:13px;padding:9px 18px;text-align:center;font-weight:600;
-  }
+  .frozen-banner{background:linear-gradient(90deg,rgba(239,68,68,.18),rgba(239,68,68,.06));border-bottom:1px solid rgba(239,68,68,.35);color:#fca5a5;font-size:13px;padding:9px 18px;text-align:center;font-weight:600;}
 
   /* ---------- 布局 ---------- */
   .container{max-width:1180px;margin:0 auto;padding:22px 18px 80px}
   .grid-main{display:grid;grid-template-columns:1fr 1fr;gap:20px}
   @media(max-width:860px){.grid-main{grid-template-columns:1fr}}
 
-  .card{
-    background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
-    padding:18px;display:flex;flex-direction:column;gap:14px;
-  }
-  .card-title{
-    display:flex;align-items:center;justify-content:space-between;gap:10px;
-    font-size:15px;font-weight:700;
-  }
-  .card-title .count{
-    font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;
-    background:var(--panel2);color:var(--muted);
-  }
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column;gap:14px;}
+  .card-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:700;}
+  .card-title .count{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--panel2);color:var(--muted);}
 
   /* 表单 */
   .field{display:flex;flex-direction:column;gap:5px}
   .field label{font-size:12px;color:var(--muted);font-weight:600}
-  .field input,.field textarea,.field select{
-    background:var(--panel2);border:1px solid var(--border);color:var(--text);
-    padding:9px 11px;border-radius:10px;font-size:13px;width:100%;resize:vertical;
-  }
+  .field input,.field textarea,.field select{background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:9px 11px;border-radius:10px;font-size:13px;width:100%;resize:vertical;}
   .field textarea{min-height:62px}
   .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
   .row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 
-  .btn{
-    padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;
-    background:var(--accent);color:#fff;transition:.15s;white-space:nowrap;
-  }
+  .btn{padding:9px 16px;border-radius:10px;font-size:13px;font-weight:600;background:var(--accent);color:#fff;transition:.15s;white-space:nowrap;}
   .btn:hover{filter:brightness(1.12)}
   .btn:active{transform:scale(.97)}
   .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border)}
@@ -159,10 +103,7 @@
   .btn:disabled{opacity:.4;cursor:not-allowed;transform:none;filter:none}
 
   /* 列表项 */
-  .item{
-    background:var(--panel2);border:1px solid var(--border);border-radius:12px;
-    padding:13px 14px;display:flex;flex-direction:column;gap:9px;transition:.15s;
-  }
+  .item{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:13px 14px;display:flex;flex-direction:column;gap:9px;transition:.15s;}
   .item:hover{border-color:#3a4155}
   .item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
   .item-name{font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px}
@@ -171,38 +112,27 @@
   .item-score b{color:var(--text)}
   .item-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
   
-  .tag{
-    font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap;
-  }
+  .tag{font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;white-space:nowrap;}
   .tag.pending{background:var(--yellow-bg);color:var(--yellow)}
   .tag.approved{background:var(--green-bg);color:var(--green)}
   .tag.rejected{background:var(--red-bg);color:var(--red)}
   .tag.failed{background:rgba(139,92,246,.15);color:#c4b5fd}
   .tag.limited{background:rgba(236,72,153,.15);color:#f472b6}
+  .tag.posture{background:rgba(56,189,248,.15);color:#38bdf8}
   .countdown-timer{color:var(--yellow);font-variant-numeric:tabular-nums;font-weight:700;font-size:13px;}
   .countdown-timer.expired{color:var(--red);}
 
-  .empty{
-    text-align:center;color:var(--muted);font-size:13px;padding:26px 10px;
-    border:1px dashed var(--border);border-radius:12px;
-  }
+  .empty{text-align:center;color:var(--muted);font-size:13px;padding:26px 10px;border:1px dashed var(--border);border-radius:12px;}
 
   /* 评价 */
-  .eval-box{
-    background:var(--panel2);border:1px solid var(--border);border-radius:12px;
-    padding:14px;font-size:13px;color:var(--text);line-height:1.7;white-space:pre-wrap;
-    min-height:60px;
-  }
+  .eval-box{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:14px;font-size:13px;color:var(--text);line-height:1.7;white-space:pre-wrap;min-height:60px;}
   .eval-empty{color:var(--muted);font-style:italic}
 
   /* 日志 */
   .log-list{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:7px;padding-right:4px}
   .log-list::-webkit-scrollbar{width:5px}
   .log-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:5px}
-  .log-item{
-    display:flex;gap:9px;font-size:12px;padding:7px 10px;border-radius:8px;
-    background:var(--panel2);border-left:3px solid var(--border);align-items:flex-start;
-  }
+  .log-item{display:flex;gap:9px;font-size:12px;padding:7px 10px;border-radius:8px;background:var(--panel2);border-left:3px solid var(--border);align-items:flex-start;}
   .log-item.dom{border-left-color:var(--accent)}
   .log-item.sub{border-left-color:var(--accent2)}
   .log-time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:11px;min-width:58px}
@@ -210,20 +140,14 @@
 
   /* 告白框 */
   .confession-list{max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
-  .confession-item{
-    background:var(--panel2);border:1px solid var(--border);border-radius:10px;
-    padding:10px 12px;font-size:13px;line-height:1.5; position: relative;
-  }
+  .confession-item{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5; position: relative;}
   .confession-time{font-size:11px;color:var(--muted);margin-bottom:4px}
   .confession-input-wrap{display:flex;gap:8px}
   .confession-input-wrap input{flex:1}
 
   /* 审核理由输入 */
   .reason-bar{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:2px}
-  .reason-bar input{
-    flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);
-    color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;
-  }
+  .reason-bar input{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:8px;font-size:12px;}
 
   /* 警告弹窗 & 视觉抖动 */
   @keyframes shake {
@@ -241,109 +165,65 @@
   }
   .shake-active { animation: shake 0.5s infinite; }
 
-  dialog{
-    border:none;border-radius:16px;padding:0;background:transparent;max-width:420px;width:calc(100% - 32px);
-  }
+  dialog{border:none;border-radius:16px;padding:0;background:transparent;max-width:420px;width:calc(100% - 32px);}
   dialog::backdrop{background:rgba(0,0,0,.78);backdrop-filter:blur(4px)}
-  .warn-card{
-    background:#1c1f2a;border:1px solid rgba(239,68,68,.5);border-radius:16px;
-    padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:center;
-    box-shadow:0 0 40px rgba(239,68,68,.15);
-  }
+  .warn-card{background:#1c1f2a;border:1px solid rgba(239,68,68,.5);border-radius:16px;padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:center;box-shadow:0 0 40px rgba(239,68,68,.15);}
   .warn-icon{font-size:38px;line-height:1}
   .warn-title{font-size:17px;font-weight:800;color:#fca5a5}
   .warn-text{font-size:14px;line-height:1.7;color:var(--text);white-space:pre-wrap;word-break:break-word}
   
   /* 弹窗通用 */
-  .dom-warn-box {
-    background:#1c1f2a;border:1px solid var(--border);border-radius:16px;
-    padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;
-    box-shadow:0 10px 40px rgba(0,0,0,.5);
-  }
+  .dom-warn-box {background:#1c1f2a;border:1px solid var(--border);border-radius:16px;padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;box-shadow:0 10px 40px rgba(0,0,0,.5);}
   .dom-warn-box .warn-title { color: var(--accent); text-align: center; }
 
-  .warn-sign-box {
-    background: var(--panel2); border: 1px dashed var(--border); border-radius: 8px;
-    padding: 10px; display: flex; flex-direction: column; gap: 6px; text-align: left;
-  }
+  .warn-sign-box {background: var(--panel2); border: 1px dashed var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; text-align: left;}
   .warn-sign-target { font-size: 12px; color: var(--yellow); word-break: break-all; font-weight: 600; }
-  .warn-sign-box input {
-    background: var(--panel); border: 1px solid var(--border); color: var(--text);
-    padding: 8px; border-radius: 6px; font-size: 13px;
-  }
+  .warn-sign-box input {background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 8px; border-radius: 6px; font-size: 13px;}
   .warn-sign-box input:focus { border-color: var(--accent); }
 
-  .warn-timer{
-    font-size:28px;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums;
-    letter-spacing:1px;
-  }
+  .warn-timer{font-size:28px;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums;letter-spacing:1px;}
   .warn-timer span{font-size:13px;color:var(--muted);font-weight:500;margin-left:4px}
 
   /* SUB端申请上传图片弹窗 */
-  .sub-apply-box {
-    background:#1c1f2a;border:1px solid var(--border);border-radius:16px;
-    padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;
-    box-shadow:0 10px 40px rgba(0,0,0,.5);width: 100%;
-  }
+  .sub-apply-box {background:#1c1f2a;border:1px solid var(--border);border-radius:16px;padding:24px 22px;display:flex;flex-direction:column;gap:16px;text-align:left;box-shadow:0 10px 40px rgba(0,0,0,.5);width: 100%;}
   .sub-apply-box .title { font-size: 16px; font-weight: 700; color: var(--accent); text-align: center; margin-bottom: 5px; }
   .img-preview { max-width: 100%; max-height: 200px; border-radius: 8px; margin-top: 5px; object-fit: contain; border: 1px solid var(--border); }
   .file-input-wrap { position: relative; overflow: hidden; display: inline-block; width: 100%; }
   .file-input-wrap input[type=file] { font-size: 100px; position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; }
 
   /* 商城样式 */
-  .store-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
-  }
-  .store-item {
-    background: var(--panel2); border: 1px solid var(--border); border-radius: 12px;
-    padding: 14px; display: flex; flex-direction: column; gap: 8px;
-  }
+  .store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .store-item { background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
   .store-item-name { font-weight: 700; font-size: 14px; color: var(--text); }
   .store-item-desc { font-size: 12px; color: var(--muted); flex: 1; }
   .store-item-cost { font-size: 13px; font-weight: 700; color: var(--yellow); }
-  .store-order {
-    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 4px;
-  }
+  .store-order { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
 
   /* 折叠面板样式 */
-  details {
-    background: var(--panel2);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px 14px;
-    margin-top: 10px;
-  }
-  summary {
-    cursor: pointer;
-    font-weight: 700;
-    font-size: 13px;
-    color: var(--muted);
-    outline: none;
-    user-select: none;
-  }
+  details { background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--muted); outline: none; user-select: none; }
   summary:hover { color: var(--text); }
   .completed-list { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
 
   /* 心情按钮样式 */
-  .mood-btn {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 6px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid transparent; transition: .15s;
-    min-width: 50px;
-  }
+  .mood-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; border-radius: 8px; background: var(--panel2); border: 1px solid transparent; transition: .15s; min-width: 50px; }
   .mood-btn:hover { filter: brightness(1.2); }
   .mood-btn.active { border-color: var(--accent); background: rgba(108,140,255,.15); transform: scale(1.05); }
   .mood-emoji { font-size: 20px; line-height: 1.2; margin-bottom: 2px; }
   .mood-text { font-size: 10px; color: var(--muted); }
 
+  /* 道具行囊展示柜 */
+  .inventory-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 5px; }
+  .inventory-item { background: var(--panel2); border: 1px dashed var(--yellow); border-radius: 10px; padding: 10px 15px; display: flex; align-items: center; gap: 8px; box-shadow: 0 0 10px rgba(245,158,11,.1); }
+  .inventory-icon { font-size: 24px; }
+  .inventory-info { display: flex; flex-direction: column; }
+  .inventory-name { font-size: 13px; font-weight: 700; color: var(--text); }
+  .inventory-count { font-size: 11px; color: var(--yellow); }
+  .inventory-use-btn { margin-left: auto; padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+
   /* Toast */
   .toast-container{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
-  .toast{
-    background:#242836;border:1px solid var(--border);color:var(--text);
-    padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;
-    box-shadow:0 8px 30px rgba(0,0,0,.45);animation:toastIn .25s ease;
-    pointer-events:auto;max-width:90vw;
-  }
+  .toast{background:#242836;border:1px solid var(--border);color:var(--text);padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.45);animation:toastIn .25s ease;pointer-events:auto;max-width:90vw;}
   .toast.ok{border-color:rgba(34,197,94,.5)}
   .toast.err{border-color:rgba(239,68,68,.5)}
   @keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
@@ -366,7 +246,31 @@
   /* 地图 */
   .map-wrapper{width:100%;height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--border);position:relative;}
   .map-wrapper iframe{width:100%;height:100%;border:none;}
+
+  /* 姿态监控专用 */
+  .posture-video-wrap {
+    position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 12px; overflow: hidden;
+  }
+  .posture-video-wrap video {
+    position: absolute; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);
+  }
+  .posture-video-wrap canvas {
+    position: absolute; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);
+  }
+  .posture-box-overlay {
+    position: absolute; left: 20%; top: 10%; width: 60%; height: 80%;
+    border: 3px dashed var(--yellow); border-radius: 12px; pointer-events: none;
+    transition: border-color 0.3s;
+  }
+  .posture-box-overlay.valid { border-color: var(--green); box-shadow: 0 0 20px rgba(34,197,94,0.3); }
+  .posture-box-overlay.invalid { border-color: var(--red); box-shadow: 0 0 20px rgba(239,68,68,0.3); }
+  .posture-status-text {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.6); padding: 6px 12px; border-radius: 20px; font-size: 14px; font-weight: bold; color: white; z-index: 10;
+  }
 </style>
+<!-- 引入 MediaPipe 库 -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8"></script>
 </head>
 <body>
 
@@ -385,10 +289,7 @@
 <div id="mainApp" class="hidden">
   <!-- 顶栏 -->
   <div class="topbar">
-    <div class="brand">
-      <div class="brand-dot"></div>
-      Quest Panel
-    </div>
+    <div class="brand"><div class="brand-dot"></div>Quest Panel</div>
     <span id="roleBadge" class="role-badge">DOM</span>
     
     <div id="subStatusIndicator" class="status-indicator hidden">
@@ -396,7 +297,7 @@
       <span id="subStatusText">SUB 离线</span>
     </div>
 
-    <div class="score-board">
+    <div class="score-board" id="scoreBoard">
       🏆 总积分: <span id="totalScore">0</span>
     </div>
     
@@ -456,6 +357,7 @@
               <select id="dType">
                 <option value="daily">日常任务</option>
                 <option value="limited">限时任务</option>
+                <option value="posture">体态契约</option>
               </select>
             </div>
           </div>
@@ -465,6 +367,19 @@
             <div class="field"><label style="color:#f472b6">限时(小时)</label><input id="dHours" type="number" min="0" step="1" value="0"></div>
             <div class="field"><label style="color:#f472b6">限时(分钟)</label><input id="dMins" type="number" min="0" max="59" step="1" value="30"></div>
             <div class="field" style="justify-content:flex-end;font-size:12px;color:#f472b6">超时将自动判负</div>
+          </div>
+
+          <div id="dPostureWrap" class="row-3 hidden" style="background:rgba(56,189,248,.08);padding:10px;border-radius:10px;border:1px solid rgba(56,189,248,.2)">
+            <div class="field">
+              <label style="color:#38bdf8">规定姿态</label>
+              <select id="dPostureType">
+                <option value="station">站姿 (双手放两侧)</option>
+                <option value="kneel">跪姿 (上身挺直双手背后)</option>
+                <option value="prone">趴姿 (K9，小臂小腿支撑)</option>
+              </select>
+            </div>
+            <div class="field"><label style="color:#38bdf8">时间(分钟)</label><input id="dPostureMins" type="number" min="1" max="60" step="1" value="10"></div>
+            <div class="field" style="justify-content:flex-end;font-size:12px;color:#38bdf8">全程AI监控，抓拍上传</div>
           </div>
 
           <div class="row-2">
@@ -505,9 +420,7 @@
 
       <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
       <div class="card hidden" id="cardSubStore" style="grid-column:1/-1;">
-        <div class="card-title">
-          <span>🏪 积分商城</span>
-        </div>
+        <div class="card-title"><span>🏪 积分商城</span></div>
         <div id="subStoreItems" class="store-grid">
           <div class="empty" style="grid-column:1/-1;">暂无商品上架</div>
         </div>
@@ -521,9 +434,7 @@
 
       <!-- 专注模式 (仅SUB端显示) -->
       <div class="card hidden" id="cardFocus" style="grid-column:1/-1">
-        <div class="card-title">
-          <span>🧘 专注模式</span>
-        </div>
+        <div class="card-title"><span>🧘 专注模式</span></div>
         <div id="focusIdle" style="text-align:center; padding: 10px 0;">
           <p style="font-size:13px;color:var(--muted);margin-bottom:15px;">开始后请勿切换界面或锁屏，否则将重新开始。</p>
           <button class="btn" id="startFocusBtn" style="padding: 12px 30px; font-size: 15px;">开始专注</button>
@@ -575,9 +486,7 @@
 
       <!-- 告白框 -->
       <div class="card" id="cardConfession">
-        <div class="card-title">
-          <span>💌 告白 / 留言框</span>
-        </div>
+        <div class="card-title"><span>💌 告白 / 留言框</span></div>
         <div class="confession-list" id="confessionList">
           <div class="empty">暂无留言</div>
         </div>
@@ -649,14 +558,8 @@
       <input type="text" id="domWarnSign" placeholder="留空则不需要手打。例如：我知错了，下次绝不再犯。">
     </div>
     <div class="row-2">
-      <div class="field">
-        <label>倒计时时间 (秒)</label>
-        <input type="number" id="domWarnDuration" min="5" value="60">
-      </div>
-      <div class="field">
-        <label>超时未完成扣除分数</label>
-        <input type="number" id="domWarnPenalty" min="0" value="10">
-      </div>
+      <div class="field"><label>倒计时时间 (秒)</label><input type="number" id="domWarnDuration" min="5" value="60"></div>
+      <div class="field"><label>超时未完成扣除分数</label><input type="number" id="domWarnPenalty" min="0" value="10"></div>
     </div>
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
       <button class="btn ghost" id="domWarnCancel">取消</button>
@@ -688,12 +591,35 @@
   </div>
 </dialog>
 
+<!-- ==================== SUB端体态监控弹窗 ==================== -->
+<dialog id="postureDialog" style="max-width: 600px; width: 95%;">
+  <div class="sub-apply-box" style="padding: 15px;">
+    <div class="warn-title" style="color:#38bdf8; margin-bottom: 10px;" id="postureTitle">体态契约进行中</div>
+    
+    <div class="posture-video-wrap" id="postureVideoWrap">
+      <video id="postureVideo" autoplay playsinline></video>
+      <canvas id="postureCanvas"></canvas>
+      <div class="posture-box-overlay" id="postureBox"></div>
+      <div class="posture-status-text" id="postureStatusText">正在初始化摄像头...</div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+      <div style="font-size:24px; font-weight:800; color:var(--green);" id="postureTimerDisplay">00:00</div>
+      <button class="btn red sm" id="postureCancelBtn">放弃挑战</button>
+    </div>
+    
+    <div id="postureResultWrap" class="hidden" style="margin-top:15px; text-align:center;">
+      <div style="font-size:16px; font-weight:700; color:var(--green); margin-bottom:10px;">🎉 挑战完成！</div>
+      <button class="btn green" id="postureFinishBtn" style="width:100%;">点击发送给DOM</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- ==================== DOM端管理商城弹窗 ==================== -->
 <dialog id="domStoreDialog" style="max-width: 700px;">
   <div class="dom-warn-box" style="width: 100%;">
     <div class="warn-title" style="color:var(--accent);">🏪 商城管理后台</div>
     
-    <!-- 添加商品 -->
     <div style="background:var(--panel2); padding:12px; border-radius:10px; border:1px solid var(--border);">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px;">上架新商品</div>
       <div class="row-2" style="margin-bottom:8px;">
@@ -704,7 +630,6 @@
       <button class="btn" id="sAddItemBtn" style="width:100%;">确认上架</button>
     </div>
 
-    <!-- 商品列表 -->
     <div style="margin-top:10px;">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px;">当前在售商品</div>
       <div id="domStoreItemList" style="display:flex; flex-direction:column; gap:8px; max-height:150px; overflow-y:auto; padding-right:4px;">
@@ -712,7 +637,6 @@
       </div>
     </div>
 
-    <!-- 待审核订单 -->
     <div style="margin-top:10px;">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--yellow);">待审核订单</div>
       <div id="domStoreOrderList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
@@ -720,7 +644,6 @@
       </div>
     </div>
 
-    <!-- 历史订单 -->
     <div style="margin-top:10px;">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--muted);">历史兑换记录</div>
       <div id="domStoreHistoryList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
@@ -799,6 +722,27 @@ let currentScore = 0;
 let currentPenalties = 0;
 let storeItems = {};
 let storeOrders = {};
+
+/* ============================================================
+   MediaPipe 姿态识别相关变量
+   ============================================================ */
+let poseLandmarker = null;
+let video = null;
+let canvas = null;
+let ctx = null;
+let stream = null;
+let animationFrameId = null;
+let postureInterval = null;
+
+let postureState = {
+  active: false,
+  taskId: null,
+  type: null, // 'station', 'kneel', 'prone'
+  totalSeconds: 0,
+  remainSeconds: 0,
+  isValid: false,
+  capturedImage: null // 最后 3 秒的抓拍
+};
 
 /* ============================================================
    登录验证 & 定位 & 状态
@@ -895,7 +839,6 @@ function initRoleUI() {
     $("#cardSubStore").classList.add("hidden");
     document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
     
-    // 惩罚次数编辑权限
     $("#penaltyBoard").classList.add("dom-editable");
   } else {
     $("#dailyForm").classList.add("hidden");
@@ -982,7 +925,6 @@ function startGlobalTimer() {
     Object.entries(currentDaily).forEach(([id, t]) => {
       if (t.type === 'limited' && now > t.deadline) {
         const st = t.submission ? t.submission.status : null;
-        // 只要没通过且没判负，一律超时判负
         if (st !== 'approved' && st !== 'failed') {
           set(ref(db, `${dateRoot()}/dailyTasks/${id}/submission`), {
             text: '倒计时结束，自动判负',
@@ -1171,7 +1113,6 @@ function renderDaily() {
     const statusHtml = t.submission ? (statusMap[status] || statusMap.pending) : "";
 
     let countdownHtml = "";
-    // 只要不是通过或不合格，就显示倒计时（包括被驳回的情况）
     if (t.type === 'limited' && (!t.submission || (status !== 'approved' && status !== 'failed'))) {
       countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-deadline="${t.deadline}">计算中...</span></div>`;
     }
@@ -1225,6 +1166,7 @@ function renderDaily() {
           <div class="item-name">
             ${escapeHtml(t.name)}
             ${t.type === 'limited' ? '<span class="tag limited">限时</span>' : ''}
+            ${t.type === 'posture' ? '<span class="tag posture">体态契约</span>' : ''}
           </div>
           ${statusHtml}
         </div>
@@ -1409,13 +1351,8 @@ function renderDomStoreOrders() {
   const pendingList = $("#domStoreOrderList");
   const historyList = $("#domStoreHistoryList");
 
-  const pendingOrders = Object.entries(storeOrders)
-    .filter(([, o]) => o.status === 'pending')
-    .sort((a, b) => b[1].ts - a[1].ts);
-
-  const historyOrders = Object.entries(storeOrders)
-    .filter(([, o]) => o.status !== 'pending')
-    .sort((a, b) => b[1].ts - a[1].ts);
+  const pendingOrders = Object.entries(storeOrders).filter(([, o]) => o.status === 'pending').sort((a, b) => b[1].ts - a[1].ts);
+  const historyOrders = Object.entries(storeOrders).filter(([, o]) => o.status !== 'pending').sort((a, b) => b[1].ts - a[1].ts);
 
   if (!pendingOrders.length) {
     pendingList.innerHTML = `<div class="empty" style="padding:10px;">暂无待审核订单</div>`;
@@ -1482,9 +1419,7 @@ function renderSubStore() {
 
 function renderSubStoreOrders() {
   const list = $("#subStoreOrders");
-  const myOrders = Object.entries(storeOrders)
-    .filter(([, o]) => o.role === 'sub')
-    .sort((a, b) => b[1].ts - a[1].ts);
+  const myOrders = Object.entries(storeOrders).filter(([, o]) => o.role === 'sub').sort((a, b) => b[1].ts - a[1].ts);
 
   if (!myOrders.length) {
     list.innerHTML = `<div class="empty" style="padding:10px;">暂无记录</div>`;
@@ -1582,6 +1517,7 @@ function resetDailyForm() {
   $("#dName").value = ""; $("#dDesc").value = "";
   $("#dType").value = "daily";
   $("#dLimitWrap").classList.add("hidden");
+  $("#dPostureWrap").classList.add("hidden");
   $("#dPlus").value = "10"; $("#dMinus").value = "5";
   $("#dAddBtn").textContent = "发布任务";
   $("#dCancelBtn").classList.add("hidden");
@@ -1597,7 +1533,6 @@ function resetAchForm() {
 function initDomHandlers() {
   if (!isDom) return;
 
-  // DOM 端修改惩罚次数
   $("#penaltyBoard").onclick = async () => {
     const val = prompt("请输入累计惩罚次数：", currentPenalties);
     if (val === null || val.trim() === "") return;
@@ -1610,11 +1545,11 @@ function initDomHandlers() {
   };
 
   $("#dType").onchange = (e) => {
-    if (e.target.value === 'limited') {
-      $("#dLimitWrap").classList.remove("hidden");
-    } else {
-      $("#dLimitWrap").classList.add("hidden");
-    }
+    const val = e.target.value;
+    $("#dLimitWrap").classList.add("hidden");
+    $("#dPostureWrap").classList.add("hidden");
+    if (val === 'limited') $("#dLimitWrap").classList.remove("hidden");
+    if (val === 'posture') $("#dPostureWrap").classList.remove("hidden");
   };
 
   $("#dCancelBtn").onclick = resetDailyForm;
@@ -1632,6 +1567,9 @@ function initDomHandlers() {
     if (plus < 0 || minus < 0) return toast("分数不能为负数", "err");
 
     let deadline = null;
+    let postureType = null;
+    let postureMins = null;
+
     if (type === 'limited') {
       const h = Number($("#dHours").value) || 0;
       const m = Number($("#dMins").value) || 0;
@@ -1646,10 +1584,15 @@ function initDomHandlers() {
       } else {
         deadline = Date.now() + ms;
       }
+    } else if (type === 'posture') {
+      postureType = $("#dPostureType").value;
+      postureMins = Number($("#dPostureMins").value) || 10;
+      if (postureMins <= 0) return toast("体态时间必须大于0", "err");
     }
 
     const data = { name, desc, type, plus, minus };
     if (type === 'limited') data.deadline = deadline;
+    if (type === 'posture') { data.postureType = postureType; data.postureMins = postureMins; }
 
     try {
       if (editId) {
@@ -1720,7 +1663,6 @@ function initDomHandlers() {
     } catch(e) { toast("清除失败", "err"); }
   };
 
-  // 数据清理
   $("#cleanPhotosBtn").onclick = async () => {
     if (!confirm("确定要清理所有历史任务中的图片凭证吗？\n（图片占用极大，清理后文字记录和总分不受影响）")) return;
     toast("正在清理，请稍候...", "ok");
@@ -1789,7 +1731,6 @@ function initDomHandlers() {
     } catch(e) { toast("清理失败: " + e.message, "err"); }
   };
 
-  // DOM 端新的警告弹窗逻辑
   $("#warnBtn").onclick = () => {
     $("#domWarnText").value = "";
     $("#domWarnSign").value = "";
@@ -1808,14 +1749,7 @@ function initDomHandlers() {
     if (!text) return toast("警告内容不能为空", "err");
     
     try {
-      await set(globalWarnRef(), { 
-        text, 
-        requireText,
-        duration,
-        penalty,
-        ts: Date.now(), 
-        id: Math.random().toString(36).slice(2) 
-      });
+      await set(globalWarnRef(), { text, requireText, duration, penalty, ts: Date.now(), id: Math.random().toString(36).slice(2) });
       await addLog("发送警告", text.slice(0, 50));
       $("#domWarnDialog").close();
       toast("警告已发送", "ok");
@@ -1830,7 +1764,6 @@ function initDomHandlers() {
     } catch (e) { toast("操作失败", "err"); }
   };
 
-  // 管理商城
   $("#manageStoreBtn").onclick = () => {
     $("#sItemName").value = "";
     $("#sItemCost").value = "50";
@@ -1866,6 +1799,11 @@ function openSubApplyDialog(type, id) {
     const t = currentDaily[id];
     if (t.type === 'limited' && Date.now() > t.deadline) {
       return toast("任务已超时，无法申请", "err");
+    }
+    if (t.type === 'posture') {
+      // 如果是体态任务，直接进入监控流程
+      startPostureTask(id, t);
+      return;
     }
   }
 
@@ -1942,6 +1880,222 @@ function compressImage(file, maxWidth = 600, quality = 0.6) {
   });
 }
 
+/* ============================================================
+   体态识别核心逻辑 (SUB端)
+   ============================================================ */
+async function startPostureTask(id, taskData) {
+  postureState = {
+    active: true,
+    taskId: id,
+    type: taskData.postureType,
+    totalSeconds: taskData.postureMins * 60,
+    remainSeconds: taskData.postureMins * 60,
+    isValid: false,
+    capturedImage: null
+  };
+
+  const typeMap = { station: "站姿", kneel: "跪姿", prone: "趴姿(K9)" };
+  $("#postureTitle").textContent = `体态契约：${typeMap[taskData.postureType]}`;
+  $("#postureTimerDisplay").textContent = formatPostureTime(postureState.remainSeconds);
+  $("#postureStatusText").textContent = "正在初始化摄像头...";
+  $("#postureResultWrap").classList.add("hidden");
+  $("#postureDialog").showModal();
+
+  video = $("#postureVideo");
+  canvas = $("#postureCanvas");
+  ctx = canvas.getContext("2d");
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+    video.srcObject = stream;
+    
+    // 初始化 MediaPipe
+    if (!poseLandmarker) {
+      const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm");
+      poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numPoses: 1
+      });
+    }
+
+    video.onloadeddata = () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      predictWebcam();
+      
+      if (postureInterval) clearInterval(postureInterval);
+      postureInterval = setInterval(tickPostureTimer, 1000);
+    };
+
+  } catch (err) {
+    console.error(err);
+    toast("无法访问摄像头，请检查权限", "err");
+    stopPostureTask(false);
+  }
+}
+
+function predictWebcam() {
+  if (!postureState.active) return;
+  let startTimeMs = performance.now();
+  const results = poseLandmarker.detectForVideo(video, startTimeMs);
+  
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  
+  if (results.landmarks && results.landmarks.length > 0) {
+    const landmarks = results.landmarks[0];
+    drawLandmarks(landmarks);
+    evaluatePosture(landmarks);
+  } else {
+    postureState.isValid = false;
+    updatePostureUI(false, "未检测到人体");
+  }
+
+  animationFrameId = requestAnimationFrame(predictWebcam);
+}
+
+function drawLandmarks(lm) {
+  // 简单连线
+  const connections = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+  ctx.strokeStyle = postureState.isValid ? "#22c55e" : "#ef4444";
+  ctx.lineWidth = 3;
+  connections.forEach(([i, j]) => {
+    ctx.beginPath();
+    ctx.moveTo(lm[i].x * canvas.width, lm[i].y * canvas.height);
+    ctx.lineTo(lm[j].x * canvas.width, lm[j].y * canvas.height);
+    ctx.stroke();
+  });
+  lm.forEach(p => {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(p.x * canvas.width, p.y * canvas.height, 3, 0, 2 * Math.PI);
+    ctx.fill();
+  });
+}
+
+function evaluatePosture(lm) {
+  // 1. 判断是否在框内 (框大概在中部 20% - 80% X, 10% - 90% Y)
+  const inBox = (p) => p.x > 0.15 && p.x < 0.85 && p.y > 0.05 && p.y < 0.95;
+  const keyPoints = [lm[0], lm[11], lm[12], lm[23], lm[24], lm[25], lm[26], lm[27], lm[28]];
+  const allInBox = keyPoints.every(p => p.visibility > 0.5 && inBox(p));
+
+  if (!allInBox) {
+    postureState.isValid = false;
+    updatePostureUI(false, "请确保全身进入框内");
+    return;
+  }
+
+  // 2. 判断姿势
+  const shoulderY = (lm[11].y + lm[12].y) / 2;
+  const hipY = (lm[23].y + lm[24].y) / 2;
+  const kneeY = (lm[25].y + lm[26].y) / 2;
+  const ankleY = (lm[27].y + lm[28].y) / 2;
+
+  let isPostureValid = false;
+
+  if (postureState.type === 'station') {
+    // 站姿：肩明显高于髋，膝盖在髋下，脚踝在膝盖下
+    if (shoulderY < hipY - 0.15 && hipY < kneeY - 0.1 && kneeY < ankleY - 0.05) {
+      isPostureValid = true;
+    }
+  } else if (postureState.type === 'kneel') {
+    // 跪姿：膝盖和脚踝差不多高（说明小腿平放），肩高于髋
+    if (shoulderY < hipY - 0.1 && Math.abs(kneeY - ankleY) < 0.15) {
+      isPostureValid = true;
+    }
+  } else if (postureState.type === 'prone') {
+    // 趴姿 (K9)：头和肩较低，髋部略高，手肘支撑
+    if (Math.abs(shoulderY - hipY) < 0.2 && lm[0].y > shoulderY) { // 头没有抬得很高
+      isPostureValid = true;
+    }
+  }
+
+  postureState.isValid = isPostureValid;
+  updatePostureUI(isPostureValid, isPostureValid ? "姿势标准，正在计时" : "姿势不标准，倒计时暂停");
+}
+
+function updatePostureUI(valid, msg) {
+  const box = $("#postureBox");
+  const txt = $("#postureStatusText");
+  if (valid) {
+    box.className = "posture-box-overlay valid";
+    txt.style.color = "var(--green)";
+  } else {
+    box.className = "posture-box-overlay invalid";
+    txt.style.color = "var(--red)";
+  }
+  txt.textContent = msg;
+}
+
+function formatPostureTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function tickPostureTimer() {
+  if (!postureState.active) return;
+
+  if (postureState.isValid) {
+    postureState.remainSeconds--;
+    $("#postureTimerDisplay").textContent = formatPostureTime(postureState.remainSeconds);
+
+    // 最后 3 秒抓拍
+    if (postureState.remainSeconds <= 3 && !postureState.capturedImage) {
+      const tempCanvas = document.createElement("canvas");
+      tempCanvas.width = video.videoWidth;
+      tempCanvas.height = video.videoHeight;
+      const tempCtx = tempCanvas.getContext("2d");
+      tempCtx.drawImage(video, 0, 0);
+      postureState.capturedImage = tempCanvas.toDataURL("image/jpeg", 0.5);
+      console.log("已自动抓拍");
+    }
+
+    if (postureState.remainSeconds <= 0) {
+      stopPostureTask(true);
+    }
+  }
+}
+
+function stopPostureTask(success) {
+  postureState.active = false;
+  if (postureInterval) clearInterval(postureInterval);
+  if (animationFrameId) cancelAnimationFrame(animationFrameId);
+  
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = null;
+  }
+
+  if (success) {
+    $("#postureResultWrap").classList.remove("hidden");
+    $("#postureStatusText").textContent = "挑战完成！";
+  } else {
+    $("#postureDialog").close();
+    toast("已放弃体态挑战", "err");
+  }
+}
+
+async function submitPostureResult() {
+  const taskId = postureState.taskId;
+  const name = currentDaily[taskId]?.name || "";
+  try {
+    await set(ref(db, `${dateRoot()}/dailyTasks/${taskId}/submission`), { 
+      text: "完成了体态契约挑战",
+      image: postureState.capturedImage || null,
+      status: "pending", 
+      time: nowHHmm(), 
+      ts: Date.now() 
+    });
+    await addLog("完成体态挑战", name);
+    toast("挑战结果已发送给DOM", "ok");
+    $("#postureDialog").close();
+  } catch(e) { toast("提交失败", "err"); }
+}
+
 function initSubHandlers() {
   if (isDom) return;
   
@@ -1972,6 +2126,13 @@ function initSubHandlers() {
 
   $("#subApplyCancel").onclick = () => $("#subApplyDialog").close();
   $("#subApplySend").onclick = submitSubApply;
+
+  $("#postureCancelBtn").onclick = () => {
+    if (confirm("确定要放弃本次体态挑战吗？中途放弃将直接判负。")) {
+      stopPostureTask(false);
+    }
+  };
+  $("#postureFinishBtn").onclick = submitPostureResult;
 
   $("#startFocusBtn").onclick = startFocus;
   $("#giveUpFocusBtn").onclick = () => {
@@ -2041,7 +2202,6 @@ document.addEventListener("click", async (e) => {
   const act = btn.dataset.act;
   const id = btn.dataset.id;
 
-  // SUB端
   if (act === "apply-daily" || act === "reapply-daily") return openSubApplyDialog("daily", id);
   if (act === "apply-ach" || act === "reapply-ach") return openSubApplyDialog("ach", id);
   if (act === "buy-item") {
@@ -2051,23 +2211,13 @@ document.addEventListener("click", async (e) => {
     const text = prompt(`确认兑换【${item.name}】吗？\n将消耗 ${item.cost} 积分。\n\n附言（选填）：`);
     if (text === null) return;
     try {
-      await set(push(storeOrdersRef()), {
-        itemId: id,
-        itemName: item.name,
-        cost: item.cost,
-        text: text.trim(),
-        status: 'pending',
-        time: nowHHmm(),
-        ts: Date.now(),
-        role: 'sub'
-      });
+      await set(push(storeOrdersRef()), { itemId: id, itemName: item.name, cost: item.cost, text: text.trim(), status: 'pending', time: nowHHmm(), ts: Date.now(), role: 'sub' });
       await addLog("申请兑换商品", item.name);
       toast("兑换申请已提交，等待审核", "ok");
     } catch(err) { toast("兑换失败", "err"); }
     return;
   }
 
-  // DOM端
   if (act === "approve-daily") return domReview("daily", id, "approve");
   if (act === "fail-daily") return domReview("daily", id, "fail");
   if (act === "approve-ach") return domReview("ach", id, "approve");
@@ -2094,7 +2244,6 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
-  // DOM 商城管理
   if (act === "del-store-item") {
     if (!confirm("确定要下架该商品吗？SUB端将无法再看到并兑换。")) return;
     await remove(ref(db, `global/store/items/${id}`));
@@ -2133,12 +2282,13 @@ document.addEventListener("click", async (e) => {
     $("#dEditId").value = id;
     $("#dName").value = t.name; $("#dDesc").value = t.desc || "";
     $("#dType").value = t.type || "daily";
+    $("#dType").dispatchEvent(new Event('change'));
     $("#dPlus").value = t.plus; $("#dMinus").value = t.minus;
     if (t.type === 'limited') {
-      $("#dLimitWrap").classList.remove("hidden");
       $("#dHours").value = 0; $("#dMins").value = 30;
-    } else {
-      $("#dLimitWrap").classList.add("hidden");
+    } else if (t.type === 'posture') {
+      $("#dPostureType").value = t.postureType;
+      $("#dPostureMins").value = t.postureMins;
     }
     $("#dAddBtn").textContent = "保存修改";
     $("#dCancelBtn").classList.remove("hidden");
