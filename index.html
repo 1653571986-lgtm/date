@@ -367,28 +367,40 @@ min-width: 50px;
   .focus-timer-display{font-size:48px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;}
 
   /* 姿态保持 */
-  .pose-overlay{position:fixed;inset:0;z-index:980;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+  .pose-overlay{position:fixed;inset:0;z-index:980;background:#05070c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px}
   .pose-video-wrap{position:relative;width:100%;max-width:460px;aspect-ratio:3/4;background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--border)}
   .pose-video-wrap video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
   .pose-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.pose-frame.bad polygon{stroke:#ef4444}
-  .pose-frame-label{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:700;color:rgba(255,214,102,.95);white-space:nowrap;pointer-events:none;text-shadow:0 1px 4px #000}
-  .pose-frame-label.bad{color:#f87171}
-  .pose-count{font-size:54px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent);line-height:1.1}
+.pose-frame.bad rect{stroke:#ef4444}
+  .pose-frame.bad #poseMask{fill:rgba(80,8,8,.5)}
+  .pose-frame-label{position:absolute;transform:translateX(-50%);font-size:12px;font-weight:800;color:rgba(255,214,102,.95);white-space:nowrap;pointer-events:none;text-shadow:0 1px 5px #000}
+  .pose-frame-label.bad{color:#fca5a5}
+  .pose-count{font-size:clamp(52px,15vw,84px);font-weight:900;font-variant-numeric:tabular-nums;color:var(--accent);line-height:1}
   .pose-meta{font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
   .pose-meta b{color:var(--text)}
-  .pose-prompt{position:absolute;left:0;right:0;bottom:0;padding:14px;background:linear-gradient(0deg,rgba(239,68,68,.95),rgba(239,68,68,0));color:#fff;font-size:14px;font-weight:700;text-align:center;line-height:1.5}
+  /* 超大提示条：人站在两米外也读得到 */
+  .pose-prompt{
+    position:absolute;top:8px;left:12px;right:12px;margin:0 auto;
+    max-width:520px;padding:16px 14px;border-radius:16px;z-index:5;
+    font-size:clamp(24px,8.2vw,42px);font-weight:900;line-height:1.22;
+    text-align:center;letter-spacing:.5px;color:#fff;
+    background:rgba(239,68,68,.96);box-shadow:0 10px 34px rgba(239,68,68,.35);
+    animation:tipIn .18s ease-out;
+}
+  .pose-prompt.aim{background:rgba(245,158,11,.96);box-shadow:0 10px 34px rgba(245,158,11,.32)}
+  .pose-prompt.ok{background:rgba(34,197,94,.96);box-shadow:0 10px 34px rgba(34,197,94,.3)}
+  @keyframes tipIn{from{transform:scale(.94);opacity:.6}to{transform:scale(1);opacity:1}}
   .pose-bar{width:100%;max-width:460px;height:8px;border-radius:8px;background:#1f2330;overflow:hidden}
   .pose-bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:100%}
   .pose-photo{max-width:100%;max-height:220px;border-radius:10px;margin-top:8px;border:1px solid var(--border)}
-.pose-status{font-size:12px;font-weight:600;color:var(--muted);padding:4px 12px;border-radius:20px;background:var(--panel2);border:1px solid var(--border)}
+  .pose-status{font-size:12px;font-weight:600;color:var(--muted);padding:4px 12px;border-radius:20px;background:var(--panel2);border:1px solid var(--border)}
   .pose-status.ok{color:var(--green);border-color:rgba(34,197,94,.45)}
   .pose-status.warn{color:var(--yellow);border-color:rgba(245,158,11,.45)}
 
   /* 成就进度条 */
   .prog-wrap{margin-top:6px}
   .prog-track{height:6px;border-radius:6px;background:var(--panel);overflow:hidden;border:1px solid var(--border)}
-  .prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:6px;transition:width .3s}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:6px;transition:width .3s}
   .prog-text{font-size:11px;color:var(--muted);margin-top:4px}
 
   /* 周报 */
@@ -400,6 +412,7 @@ min-width: 50px;
 </style>
 </head>
 <body>
+
 <!-- ==================== 登录界面 ==================== -->
 <div id="loginOverlay" class="login-overlay">
   <div class="login-box">
@@ -431,7 +444,7 @@ min-width: 50px;
     </div>
     
     <div class="score-board penalty-board" id="penaltyBoard">
-⚠️ 累计惩罚: <span id="totalPenalties">0</span> 次
+      ⚠️ 累计惩罚: <span id="totalPenalties">0</span> 次
     </div>
 
     <div class="score-board">
@@ -444,7 +457,7 @@ min-width: 50px;
       <button class="cal-btn" id="calNext" title="后一天">›</button>
       <button class="cal-today" id="calToday">回到今天</button>
       <span class="cal-live" id="liveClock">--</span>
-    </div>
+</div>
   </div>
 
   <!-- 冻结横幅 -->
@@ -462,20 +475,20 @@ min-width: 50px;
       <!-- 心情打卡 -->
       <div class="card" id="cardMood" style="grid-column:1/-1; flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
         <div style="font-weight:700;">今日心情打卡</div>
-<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" id="moodButtons">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;" id="moodButtons">
           <button class="mood-btn" data-mood="😊"><span class="mood-emoji">😊</span><span class="mood-text">开心</span></button>
           <button class="mood-btn" data-mood="😢"><span class="mood-emoji">😢</span><span class="mood-text">难过</span></button>
           <button class="mood-btn" data-mood="😡"><span class="mood-emoji">😡</span><span class="mood-text">生气</span></button>
-          <button class="mood-btn" data-mood="😪"><span class="mood-emoji">😪</span><span class="mood-text">疲惫</span></button>
+<button class="mood-btn" data-mood="😪"><span class="mood-emoji">😪</span><span class="mood-text">疲惫</span></button>
           <button class="mood-btn" data-mood="🥰"><span class="mood-emoji">🥰</span><span class="mood-text">爱你</span></button>
           <button class="mood-btn" data-mood="😎"><span class="mood-emoji">😎</span><span class="mood-text">得意</span></button>
           <button class="mood-btn" data-mood="😭"><span class="mood-emoji">😭</span><span class="mood-text">大哭</span></button>
           <button class="mood-btn" data-mood="🤔"><span class="mood-emoji">🤔</span><span class="mood-text">思考</span></button>
-<button class="mood-btn" data-mood="🤒"><span class="mood-emoji">🤒</span><span class="mood-text">生病</span></button>
+          <button class="mood-btn" data-mood="🤒"><span class="mood-emoji">🤒</span><span class="mood-text">生病</span></button>
           <button class="mood-btn" data-mood="😱"><span class="mood-emoji">😱</span><span class="mood-text">震惊</span></button>
         </div>
         <div id="moodStatus" style="font-size:12px; color:var(--muted); font-weight:normal;"></div>
-      </div>
+</div>
 
       <!-- 日常任务 -->
       <div class="card" id="cardDaily">
@@ -492,14 +505,14 @@ min-width: 50px;
               <label>任务类型</label>
               <select id="dType">
                 <option value="daily">日常任务</option>
-<option value="limited">限时任务</option>
+                <option value="limited">限时任务</option>
               </select>
             </div>
           </div>
           <div class="field"><label>任务描述</label><textarea id="dDesc" maxlength="200" placeholder="描述任务的具体内容"></textarea></div>
           
           <div id="dLimitWrap" class="row-3 hidden" style="background:rgba(236,72,153,.08);padding:10px;border-radius:10px;border:1px solid rgba(236,72,153,.2)">
-            <div class="field"><label style="color:#f472b6">限时(小时)</label><input id="dHours" type="number" min="0" step="1" value="0"></div>
+<div class="field"><label style="color:#f472b6">限时(小时)</label><input id="dHours" type="number" min="0" step="1" value="0"></div>
             <div class="field"><label style="color:#f472b6">限时(分钟)</label><input id="dMins" type="number" min="0" max="59" step="1" value="30"></div>
             <div class="field" style="justify-content:flex-end;font-size:12px;color:#f472b6">超时将自动判负</div>
           </div>
@@ -507,7 +520,7 @@ min-width: 50px;
           <div class="row-2">
             <div class="field"><label>完成增加分数</label><input id="dPlus" type="number" min="0" step="1" value="10"></div>
             <div class="field"><label>未完成扣除分数</label><input id="dMinus" type="number" min="0" step="1" value="5"></div>
-</div>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px">
             <button class="btn ghost hidden" id="dCancelBtn">取消</button>
             <button class="btn" id="dAddBtn">发布任务</button>
@@ -515,7 +528,7 @@ min-width: 50px;
         </div>
 
         <div id="dailyList" style="display:flex;flex-direction:column;gap:9px"></div>
-      </div>
+</div>
 
       <!-- 成就 -->
       <div class="card" id="cardAch">
@@ -530,12 +543,12 @@ min-width: 50px;
           <div class="field"><label>成就描述</label><textarea id="aDesc" maxlength="200" placeholder="描述达成条件"></textarea></div>
           <div class="row-2">
             <div class="field"><label>奖励分数</label><input id="aPlus" type="number" min="0" step="1" value="50"></div>
-<div class="field" style="justify-content:flex-end;flex-direction:row;gap:8px">
+            <div class="field" style="justify-content:flex-end;flex-direction:row;gap:8px">
               <button class="btn ghost hidden" id="aCancelBtn">取消</button>
               <button class="btn" id="aAddBtn">添加成就</button>
             </div>
           </div>
-          <div class="row-2">
+<div class="row-2">
             <div class="field">
               <label>达成方式</label>
               <select id="aCondType">
@@ -554,20 +567,18 @@ min-width: 50px;
 
       <!-- 姿态保持 -->
       <div class="card" id="cardPosture" style="grid-column:1/-1">
-<div class="card-title">
+        <div class="card-title">
           <span>🧎 姿态保持</span>
           <span class="count" id="postureCount">0</span>
         </div>
 
         <div id="postureForm" class="hidden" style="display:flex;flex-direction:column;gap:10px">
-          <div class="row-2">
+<div class="row-2">
             <div class="field">
               <label>姿态</label>
               <select id="pPose">
-                <option value="kneel">跪姿（面向镜头，双手背在身后）</option>
-                <option value="sit">静坐（面向镜头，双手背在身后）</option>
-                <option value="k9">K9（双小臂与双小腿贴同一平面）</option>
                 <option value="stand">站姿（面向镜头，双手背在身后）</option>
+                <option value="kneel">跪姿（面向镜头，双手背在身后）</option>
               </select>
             </div>
             <div class="field"><label>保持时长（分钟，1–30）</label><input id="pMinutes" type="number" min="1" max="30" step="1" value="5"></div>
@@ -575,14 +586,14 @@ min-width: 50px;
           <div class="row-2">
             <div class="field"><label>完成奖励分数</label><input id="pPlus" type="number" min="1" step="1" value="20"></div>
             <div class="field" style="justify-content:flex-end;font-size:12px;color:var(--yellow);line-height:1.5">每超出姿态一次，奖励 -20%；<br>奖励扣完后，每次改为扣 20% 分数</div>
-</div>
+          </div>
           <div style="display:flex;justify-content:flex-end">
             <button class="btn" id="pAddBtn">发布姿态任务</button>
           </div>
         </div>
 
         <div id="postureList" style="display:flex;flex-direction:column;gap:9px"></div>
-      </div>
+</div>
 
       <!-- 积分商城 (SUB端显示，DOM端隐藏) -->
       <div class="card hidden" id="cardSubStore" style="grid-column:1/-1;">
@@ -601,13 +612,13 @@ min-width: 50px;
       </div>
 
       <!-- 专注模式 (仅SUB端显示) -->
-<div class="card hidden" id="cardFocus" style="grid-column:1/-1">
+      <div class="card hidden" id="cardFocus" style="grid-column:1/-1">
         <div class="card-title">
           <span>🧘 专注模式</span>
         </div>
         <div id="focusIdle" style="text-align:center; padding: 10px 0;">
           <p style="font-size:13px;color:var(--muted);margin-bottom:15px;">开始后请勿切换界面或锁屏，否则将重新开始。</p>
-          <button class="btn" id="startFocusBtn" style="padding: 12px 30px; font-size: 15px;">开始专注</button>
+<button class="btn" id="startFocusBtn" style="padding: 12px 30px; font-size: 15px;">开始专注</button>
         </div>
         <div id="focusRunning" class="hidden" style="text-align:center; padding: 20px 0;">
           <div class="focus-timer-display" id="focusTimerDisplay">00:00</div>
@@ -617,14 +628,14 @@ min-width: 50px;
         <div id="focusDone" class="hidden" style="text-align:center; padding: 20px 0;">
           <div style="font-size:32px;margin-bottom:10px;">🎉</div>
           <div style="font-size:16px;font-weight:800;color:var(--green);margin-bottom:15px;">专注完成！</div>
-<button class="btn green" id="finishFocusBtn" style="padding: 10px 24px;">完成并记录</button>
+          <button class="btn green" id="finishFocusBtn" style="padding: 10px 24px;">完成并记录</button>
         </div>
       </div>
 
       <!-- 定位追踪 (仅DOM端显示) -->
       <div class="card hidden" id="cardLocation" style="grid-column:1/-1">
         <div class="card-title">
-          <span>📍 SUB 端实时位置</span>
+<span>📍 SUB 端实时位置</span>
           <span id="locTime" style="font-size:12px;color:var(--muted)"></span>
         </div>
         <div id="mapContainer" class="map-wrapper">
@@ -640,11 +651,11 @@ min-width: 50px;
         <div class="card-title">
           <span>💬 每日评价</span>
           <span id="evalEditHint" class="count hidden">可编辑</span>
-</div>
+        </div>
         <div id="evalView" class="eval-box eval-empty">暂无评价</div>
         <div id="evalEditor" class="hidden" style="display:flex;flex-direction:column;gap:9px">
           <textarea id="evalInput" rows="4" maxlength="1000" placeholder="写下今天的评价…" style="background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:10px;font-size:13px;resize:vertical;width:100%"></textarea>
-          <div style="display:flex;gap:8px">
+<div style="display:flex;gap:8px">
             <button class="btn sm" id="evalSave">保存评价</button>
             <button class="btn sm ghost" id="evalCancel">取消</button>
           </div>
@@ -661,7 +672,7 @@ min-width: 50px;
         </div>
         <div class="confession-list" id="confessionList">
           <div class="empty">暂无留言</div>
-</div>
+        </div>
         <div id="confessionInputWrap" class="confession-input-wrap hidden">
           <input type="text" id="confessionInput" maxlength="100" placeholder="对主人说点什么...">
           <button class="btn" id="confessionSendBtn">发送</button>
@@ -672,7 +683,7 @@ min-width: 50px;
       <div class="card hidden" id="cardLog">
         <div class="card-title">
           <span>📜 操作日志</span>
-          <div style="display:flex;align-items:center;gap:10px">
+<div style="display:flex;align-items:center;gap:10px">
             <span class="count" id="logCount">0</span>
             <button class="btn sm red" id="clearLogBtn" style="padding:2px 8px;font-size:11px">清除日志</button>
           </div>
@@ -686,13 +697,13 @@ min-width: 50px;
       <div class="card hidden" id="cardControl" style="grid-column:1/-1">
         <div class="card-title"><span>🛡 控制台</span></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-<button class="btn red" id="warnBtn">⚠ 发送警告 (带震动/打字/扣分)</button>
+          <button class="btn red" id="warnBtn">⚠ 发送警告 (带震动/打字/扣分)</button>
           <button class="btn yellow" id="freezeBtn">❄ 冻结面板</button>
           <button class="btn" id="manageStoreBtn">🏪 管理商城</button>
           <button class="btn ghost" id="weekReportBtn">📊 本周回顾</button>
           <button class="btn ghost" id="cleanPhotosBtn" title="只清理历史任务中的图片，保留文字和积分">🧹 清理历史凭证 (保留文字)</button>
           <button class="btn ghost" id="cleanOldDataBtn" title="清理30天前的所有记录">🗑 清理30天前数据</button>
-          <span id="freezeState" style="font-size:12px;color:var(--muted)"></span>
+<span id="freezeState" style="font-size:12px;color:var(--muted)"></span>
         </div>
       </div>
 
@@ -709,7 +720,7 @@ min-width: 50px;
     
     <div id="warnSignBox" class="warn-sign-box hidden">
       <div style="font-size:12px;color:var(--muted);">请手打下方文字以确认认错：</div>
-<div class="warn-sign-target" id="warnSignTarget"></div>
+      <div class="warn-sign-target" id="warnSignTarget"></div>
       <input type="text" id="warnSignInput" placeholder="在此一字不差地输入...">
     </div>
 
@@ -723,7 +734,7 @@ min-width: 50px;
   <div class="dom-warn-box">
     <div class="warn-title">发送警告</div>
     <div class="field">
-      <label>警告内容 (必填)</label>
+<label>警告内容 (必填)</label>
       <textarea id="domWarnText" rows="3" placeholder="例如：你今天的任务怎么又没完成？"></textarea>
     </div>
     <div class="field">
@@ -738,7 +749,7 @@ min-width: 50px;
       <div class="field">
         <label>超时未完成扣除分数</label>
         <input type="number" id="domWarnPenalty" min="0" value="10">
-</div>
+      </div>
     </div>
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
       <button class="btn ghost" id="domWarnCancel">取消</button>
@@ -751,7 +762,7 @@ min-width: 50px;
 <dialog id="subApplyDialog">
   <div class="sub-apply-box">
     <div class="title" id="subApplyTitle">申请完成任务</div>
-    <div class="field">
+<div class="field">
       <label>申请说明 (必填)</label>
       <textarea id="subApplyText" rows="3" placeholder="描述一下你完成的情况..."></textarea>
     </div>
@@ -765,7 +776,7 @@ min-width: 50px;
     </div>
     <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:10px;">
       <button class="btn ghost" id="subApplyCancel">取消</button>
-<button class="btn" id="subApplySend">提交申请</button>
+      <button class="btn" id="subApplySend">提交申请</button>
     </div>
   </div>
 </dialog>
@@ -777,14 +788,14 @@ min-width: 50px;
     
     <!-- 添加商品 -->
     <div style="background:var(--panel2); padding:12px; border-radius:10px; border:1px solid var(--border);">
-      <div style="font-weight:700; font-size:13px; margin-bottom:8px;">上架新商品</div>
+<div style="font-weight:700; font-size:13px; margin-bottom:8px;">上架新商品</div>
       <div class="row-2" style="margin-bottom:8px;">
         <div class="field"><label>商品名称</label><input id="sItemName" placeholder="例如：免死金牌"></div>
         <div class="field"><label>所需积分</label><input id="sItemCost" type="number" min="1" value="50"></div>
       </div>
       <div class="field" style="margin-bottom:8px;"><label>商品描述</label><input id="sItemDesc" placeholder="描述该商品的用途"></div>
       <button class="btn" id="sAddItemBtn" style="width:100%;">确认上架</button>
-</div>
+    </div>
 
     <!-- 商品列表 -->
     <div style="margin-top:10px;">
@@ -797,7 +808,7 @@ min-width: 50px;
     <!-- 待审核订单 -->
     <div style="margin-top:10px;">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--yellow);">待审核订单</div>
-      <div id="domStoreOrderList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
+<div id="domStoreOrderList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
         <div class="empty" style="padding:10px;">暂无待审核订单</div>
       </div>
     </div>
@@ -806,7 +817,7 @@ min-width: 50px;
     <div style="margin-top:10px;">
       <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--muted);">历史兑换记录</div>
       <div id="domStoreHistoryList" style="display:flex; flex-direction:column; gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
-<div class="empty" style="padding:10px;">暂无记录</div>
+        <div class="empty" style="padding:10px;">暂无记录</div>
       </div>
     </div>
 
@@ -820,7 +831,7 @@ min-width: 50px;
 <dialog id="weekReportDialog" style="max-width:580px;">
   <div class="dom-warn-box" style="width:100%;">
     <div class="warn-title" style="color:var(--accent);">📊 本周回顾</div>
-    <canvas id="weekCanvas" width="1040" height="1200"></canvas>
+<canvas id="weekCanvas" width="1040" height="1200"></canvas>
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px;">
       <button class="btn ghost" id="weekDownloadBtn">下载图片</button>
       <button class="btn" id="weekCloseBtn">关闭</button>
@@ -832,15 +843,18 @@ min-width: 50px;
 <div id="poseOverlay" class="pose-overlay hidden">
   <div style="font-size:13px;color:var(--muted)" id="poseTitle">姿态保持中</div>
   <div id="poseStatus" class="pose-status">正在加载识别引擎…</div>
-<button class="btn ghost sm hidden" id="poseRetryBtn" style="margin-top:-8px">重新加载识别引擎</button>
+  <button class="btn ghost sm hidden" id="poseRetryBtn" style="margin-top:-8px">重新加载识别引擎</button>
+
+  <!-- 人离手机远也能看清：全宽超大提示 -->
+  <div id="posePrompt" class="pose-prompt hidden"></div>
+
   <div class="pose-video-wrap">
     <video id="poseVideo" playsinline muted autoplay></video>
     <svg id="poseFrame" class="pose-frame hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path fill="rgba(2,4,8,.45)" fill-rule="evenodd" d="M0 0H100V100H0Z"></path>
-      <polygon fill="none" stroke="rgba(255,214,102,.9)" stroke-width="2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"></polygon>
+      <path id="poseMask" fill="rgba(2,4,8,.55)" fill-rule="evenodd" d="M0 0H100V100H0Z"></path>
+<rect id="poseRect" fill="none" stroke="rgba(255,214,102,.95)" stroke-width="3" stroke-dasharray="9 6" vector-effect="non-scaling-stroke"></rect>
     </svg>
     <div id="poseFrameLabel" class="pose-frame-label hidden"></div>
-    <div id="posePrompt" class="pose-prompt hidden"></div>
   </div>
   <div class="pose-count" id="poseCount">00:00</div>
   <div class="pose-bar"><i id="poseBar"></i></div>
@@ -853,6 +867,7 @@ min-width: 50px;
 
 <!-- Toast -->
 <div class="toast-container" id="toastContainer"></div>
+
 <script type="module">
 const firebaseConfig = {
   databaseURL: "https://quest-panel-default-rtdb.firebaseio.com"
@@ -863,7 +878,6 @@ import {
   getDatabase, ref, onValue, set, update, push, serverTimestamp, remove, onDisconnect, get,
   runTransaction, increment
 } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
-
 const TZ = "Asia/Shanghai";
 const $ = (sel) => document.querySelector(sel);
 
@@ -916,6 +930,7 @@ let isAppBooted = false;
 
 let vibrateInterval = null;
 let subHeartbeatInterval = null;
+
 let currentApplyType = "";
 let currentApplyId = "";
 let currentBase64Image = "";
@@ -950,7 +965,7 @@ function openDialog(el) {
 /* 注意：前端口令只是"界面锁"，不是真正的安全边界。
    真正的数据安全必须靠 Firebase 实时数据库规则（见交付说明）。 */
 const PASS_HASH = {
-dom: "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3", // 原口令
+  dom: "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3", // 原口令
   sub: "8d23cf6c86e834a7aa6eded54c26ce2bb2e74903538c61bdd5d2197997ab2f72"  // 原口令
 };
 
@@ -958,7 +973,7 @@ dom: "a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3", // 原�
 const FNV_HASH = { dom: "7238631b", sub: "3a4b62b3" };
 function fnv1a(text) {
   let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
+for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
     h = Math.imul(h, 16777619) >>> 0;
   }
@@ -979,7 +994,8 @@ async function matchPass(roleKey, pass) {
 function initLogin() {
   const tip = $("#loginRoleTip");
   tip.textContent = isDom ? "当前为 DOM 管理端，请输入管理账号" : "当前为 SUB 端，请输入成员账号";
-const targetUser = isDom ? "dom" : "sub";
+  
+  const targetUser = isDom ? "dom" : "sub";
 
   let loggingIn = false;
   const doLogin = async () => {
@@ -990,7 +1006,7 @@ const targetUser = isDom ? "dom" : "sub";
     let ok = false;
     try {
       ok = (u === targetUser) && await matchPass(targetUser, p);
-    } catch (e) { ok = false; }
+} catch (e) { ok = false; }
     loggingIn = false;
 
     if (!ok) return toast("账号或密码错误", "err");
@@ -1013,7 +1029,7 @@ function requestLocation() {
   const push = (pos) => {
     const now = Date.now();
     if (now - lastLocPush < 60000) return;   // 最多 1 分钟写一次，避免刷库
-lastLocPush = now;
+    lastLocPush = now;
     const lat = pos.coords.latitude;
     const lng = pos.coords.longitude;
     set(ref(db, "global/sub_location"), { lat, lng, time: nowHHmm(), ts: Date.now() }).catch(() => {});
@@ -1022,7 +1038,7 @@ lastLocPush = now;
     locWatchId = navigator.geolocation.watchPosition(
       push,
       (err) => { console.log("定位失败或被拒绝：", err.message); },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+{ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
     );
   } catch (e) {
     console.log("定位不可用", e);
@@ -1042,7 +1058,7 @@ function initSubStatus() {
   subHeartbeatInterval = setInterval(() => {
     if (!document.hidden) {
       set(statusRef, { state: 'online', lastActive: Date.now() });
-}
+    }
   }, 10000);
 
   let lastState = 'online';
@@ -1055,7 +1071,7 @@ function initSubStatus() {
       }
     } else {
       set(statusRef, { state: 'online', lastActive: Date.now() });
-      if (lastState !== 'online') {
+if (lastState !== 'online') {
         addLog("SUB返回", "回到任务面板");
         lastState = 'online';
       }
@@ -1076,7 +1092,7 @@ function initRoleUI() {
     $("#achForm").classList.remove("hidden");
     $("#postureForm").classList.remove("hidden");
     $("#cardControl").classList.remove("hidden");
-$("#evalEditWrap").classList.remove("hidden");
+    $("#evalEditWrap").classList.remove("hidden");
     $("#evalEditHint").classList.remove("hidden");
     $("#cardLog").classList.remove("hidden");
     $("#cardLocation").classList.remove("hidden");
@@ -1084,7 +1100,7 @@ $("#evalEditWrap").classList.remove("hidden");
     $("#confessionInputWrap").classList.add("hidden");
     $("#cardFocus").classList.add("hidden");
     $("#cardSubStore").classList.add("hidden");
-    document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
+document.querySelectorAll('.mood-btn').forEach(btn => btn.disabled = true);
     
     // 惩罚次数编辑权限
     $("#penaltyBoard").classList.add("dom-editable");
@@ -1099,7 +1115,7 @@ $("#evalEditWrap").classList.remove("hidden");
     $("#cardLocation").classList.add("hidden");
     $("#confessionInputWrap").classList.remove("hidden");
     $("#cardFocus").classList.remove("hidden");
-$("#cardSubStore").classList.remove("hidden");
+    $("#cardSubStore").classList.remove("hidden");
     
     $("#penaltyBoard").classList.remove("dom-editable");
   }
@@ -1112,7 +1128,7 @@ function setSelectedDate(key) {
   if (safeKey !== key) toast("SUB 端只能查看今天及以前的记录", "err");
   selectedDate = safeKey;
   calDateInput.value = safeKey;
-  rejectOpenId = null;
+rejectOpenId = null;
   rejectDraft = "";
   bindDateData();
   renderAll();
@@ -1139,7 +1155,7 @@ function initCalendar() {
   $("#calNext").onclick = () => shiftDate(1);
   $("#calToday").onclick = () => setSelectedDate(todayKey());
   calDateInput.onchange = () => { if (calDateInput.value) setSelectedDate(calDateInput.value); else calDateInput.value = selectedDate; };
-  setInterval(() => {
+setInterval(() => {
     $("#liveClock").textContent = new Intl.DateTimeFormat("zh-CN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date());
   }, 1000);
 }
@@ -1185,7 +1201,7 @@ function startGlobalTimer() {
       if (diff <= 0) {
         el.textContent = "已超时";
         el.classList.add('expired');
-      } else {
+} else {
         const h = Math.floor(diff / 3600000);
         const m = Math.floor((diff % 3600000) / 60000);
         const s = Math.floor((diff % 60000) / 1000);
@@ -1205,7 +1221,7 @@ function startGlobalTimer() {
         calDateInput.max = tk;
         if (stayOnToday) setSelectedDate(tk);
         else updateHistoryHint();
-}
+      }
     }
 
     // 自动判负：只看"今天"，避免翻历史日期就掉分；事务保证多端也只扣一次
@@ -1216,7 +1232,7 @@ function startGlobalTimer() {
       const st = t.submission ? t.submission.status : null;
       if (st === 'approved' || st === 'failed') return;
       autoFailTask(selectedDate, id, t);
-    });
+});
   }, 1000);
 }
 
@@ -1235,7 +1251,7 @@ async function autoFailTask(dateKey, id, t) {
         text: base.text || '倒计时结束，自动判负',
         status: 'failed',
         reason: base.reason || '倒计时结束，未在限时内通过审核',
-time: nowHHmm(),
+        time: nowHHmm(),
         ts: Date.now()
       };
     });
@@ -1250,7 +1266,7 @@ time: nowHHmm(),
     console.error("自动判负失败", e);
   } finally {
     autoFailInFlight.delete(key);
-  }
+}
 }
 
 /* 服务端原子自增，避免并发读改写丢分 */
@@ -1276,7 +1292,7 @@ function bindDateData() {
 
   unsubscribeDateNodes.push(onValue(dailyRef(), (snap) => {
     currentDaily = snap.val() || {};
-renderDaily();
+    renderDaily();
   }));
   unsubscribeDateNodes.push(onValue(evalRef(), (snap) => {
     renderEvaluation(snap.val());
@@ -1289,8 +1305,7 @@ renderDaily();
     postureTasks = snap.val() || {};
     renderPostures();
   }));
-  
-  if (isDom) {
+if (isDom) {
     unsubscribeDateNodes.push(onValue(logsRef(), (snap) => {
       renderLogs(snap.val() || {});
     }));
@@ -1312,7 +1327,7 @@ function initGlobalListeners() {
   onValue(globalStreakRef(), (snap) => {
     const v = snap.val() || {};
     streakData = { days: Number(v.days) || 0, lastDate: v.lastDate || "", best: Number(v.best) || 0 };
-$("#streakDays").textContent = streakData.days;
+    $("#streakDays").textContent = streakData.days;
     checkAutoAchievements();
   });
 
@@ -1324,7 +1339,7 @@ $("#streakDays").textContent = streakData.days;
 
   onValue(globalAchRef(), (snap) => {
     currentAch = snap.val() || {};
-    renderAchievements();
+renderAchievements();
   });
 
   onValue(globalFrozenRef(), (snap) => {
@@ -1348,7 +1363,7 @@ $("#streakDays").textContent = streakData.days;
   });
 
   onValue(globalConfessionsRef(), (snap) => {
-renderConfessions(snap.val() || {});
+    renderConfessions(snap.val() || {});
   });
 
   onValue(storeItemsRef(), (snap) => {
@@ -1365,7 +1380,7 @@ renderConfessions(snap.val() || {});
 
   if (isDom) {
     onValue(globalLocationRef(), (snap) => {
-      const loc = snap.val();
+const loc = snap.val();
       if (loc && loc.lat != null && loc.lng != null) {
         renderMap(loc.lat, loc.lng, loc.time);
       }
@@ -1389,7 +1404,7 @@ function renderSubStatus() {
   if (st) {
     const last = Number(st.lastActive) || 0;
     const stale = Date.now() - last > 25000;
-if (st.state === 'offline' || stale) { cls = "status-dot offline"; text = "SUB 离线"; }
+    if (st.state === 'offline' || stale) { cls = "status-dot offline"; text = "SUB 离线"; }
     else if (st.state === 'away') { cls = "status-dot away"; text = "SUB 离开"; }
     else { cls = "status-dot online"; text = "SUB 在线"; }
   }
@@ -1398,7 +1413,7 @@ if (st.state === 'offline' || stale) { cls = "status-dot offline"; text = "SUB �
 }
 
 /* ============================================================
-   渲染部分 (通用)
+渲染部分 (通用)
    ============================================================ */
 function renderMood() {
   const editable = isSub && !frozen && isToday();
@@ -1413,7 +1428,7 @@ function renderMood() {
     tipEl.textContent = "历史日期不可打卡，切回今天即可";
   } else {
     tipEl.textContent = currentMood ? `你今天打卡了：${currentMood}` : "点击上方表情打卡";
-}
+  }
 }
 
 function renderMap(lat, lng, time) {
@@ -1422,7 +1437,7 @@ function renderMap(lat, lng, time) {
     <iframe src="https://www.openstreetmap.org/export/embed.html?bbox=${lng-0.01}%2C${lat-0.01}%2C${lng+0.01}%2C${lat+0.01}&layer=mapnik&marker=${lat}%2C${lng}" allowfullscreen></iframe>
   `;
   $("#mapLink").href = `https://uri.amap.com/marker?position=${lng},${lat}&name=SUB的位置`;
-  $("#mapLinkWrap").classList.remove("hidden");
+$("#mapLinkWrap").classList.remove("hidden");
 }
 
 /* ---------- 图片凭证（单独存 global/images，避免任务列表被 base64 撑爆） ---------- */
@@ -1435,7 +1450,7 @@ function imageHtml(sub) {
   }
   if (sub.image) {
     return `<div style="margin-top:6px;"><img src="${sub.image}" style="max-width:100%;max-height:150px;border-radius:6px;cursor:pointer;" onclick="window.open(this.src)"></div>`;
-}
+  }
   return "";
 }
 
@@ -1446,7 +1461,7 @@ async function hydrateImages(root) {
     const id = img.dataset.imgId;
     if (!id || img.getAttribute("src")) continue;
     if (imageCache.has(id)) { img.src = imageCache.get(id); continue; }
-    try {
+try {
       const snap = await get(ref(db, `global/images/${id}`));
       const val = snap.val();
       if (typeof val === "string" && val) {
@@ -1469,7 +1484,7 @@ async function saveImage(base64) {
 function renderDaily() {
   const list = $("#dailyList");
   const entries = Object.entries(currentDaily).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
-$("#dailyCount").textContent = entries.length;
+  $("#dailyCount").textContent = entries.length;
 
   // 重渲染前保存正在输入的驳回理由
   if (isDom) {
@@ -1479,7 +1494,7 @@ $("#dailyCount").textContent = entries.length;
 
   if (!entries.length) {
     list.innerHTML = `<div class="empty">${isDom ? "暂无任务，在上方发布一个吧" : (isToday() ? "今日暂无任务" : "这一天没有任务记录")}</div>`;
-    return;
+return;
   }
 
   const readonly = isSub && !isToday();
@@ -1497,14 +1512,14 @@ $("#dailyCount").textContent = entries.length;
     let countdownHtml = "";
     // 只要不是通过或不合格，就显示倒计时（包括被驳回的情况）
     if (t.type === 'limited' && (!t.submission || (status !== 'approved' && status !== 'failed'))) {
-countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-deadline="${t.deadline || 0}">计算中...</span></div>`;
+      countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-deadline="${t.deadline || 0}">计算中...</span></div>`;
     }
 
     let subAction = "";
     if (isSub && !frozen && isToday()) {
       if (!t.submission && (t.type !== 'limited' || Date.now() < Number(t.deadline || 0))) {
         subAction = `<button class="btn sm" data-act="apply-daily" data-id="${id}">申请完成</button>`;
-      } else if (status === "rejected" && (t.type !== 'limited' || Date.now() < Number(t.deadline || 0))) {
+} else if (status === "rejected" && (t.type !== 'limited' || Date.now() < Number(t.deadline || 0))) {
         subAction = `<button class="btn sm ghost" data-act="reapply-daily" data-id="${id}">重新申请</button>`;
       }
     }
@@ -1516,14 +1531,14 @@ countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-
       domAction += `
         <button class="btn sm ghost" data-act="edit-daily" data-id="${id}">编辑</button>
         <button class="btn sm red" data-act="del-daily" data-id="${id}">删除</button>
-`;
+      `;
       if (t.submission && status === "pending") {
         domAction += `
           <div class="reason-bar" data-id="${id}">
             <button class="btn sm green" data-act="approve-daily" data-id="${id}">通过</button>
             <button class="btn sm red" data-act="reject-daily" data-id="${id}">驳回</button>
             <button class="btn sm ghost" data-act="fail-daily" data-id="${id}">不合格</button>
-          </div>
+</div>
           <div class="reason-bar hidden" data-reason-for="${id}">
             <input placeholder="驳回理由（必填）" data-reason-input="${id}" maxlength="100">
             <button class="btn sm red" data-act="confirm-reject-daily" data-id="${id}">确认</button>
@@ -1537,7 +1552,7 @@ countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-
     if (t.submission) {
       submissionHtml = `
         <div style="font-size:12px;color:var(--muted);background:rgba(255,255,255,.03);padding:8px 10px;border-radius:8px;margin-top:2px">
-<div>📝 申请说明：${escapeHtml(t.submission.text || "（无文字）")}</div>
+          <div>📝 申请说明：${escapeHtml(t.submission.text || "（无文字）")}</div>
           ${imageHtml(t.submission)}
           ${t.submission.reason ? `<div style="margin-top:4px;color:#fca5a5">驳回理由：${escapeHtml(t.submission.reason)}</div>` : ""}
         </div>
@@ -1548,7 +1563,7 @@ countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-
       <div class="item">
         <div class="item-head">
           <div class="item-name">
-            ${escapeHtml(t.name)}
+${escapeHtml(t.name)}
             ${t.type === 'limited' ? '<span class="tag limited">限时</span>' : ''}
           </div>
           ${statusHtml}
@@ -1567,7 +1582,7 @@ countdownHtml = `<div style="margin-top:4px"><span class="countdown-timer" data-
 
   // 恢复驳回面板与草稿
   if (isDom && rejectOpenId) {
-const bar = list.querySelector(`[data-reason-for="${rejectOpenId}"]`);
+    const bar = list.querySelector(`[data-reason-for="${rejectOpenId}"]`);
     if (bar) {
       bar.classList.remove("hidden");
       const input = bar.querySelector(`[data-reason-input="${rejectOpenId}"]`);
@@ -1575,7 +1590,7 @@ const bar = list.querySelector(`[data-reason-for="${rejectOpenId}"]`);
     } else if (!currentDaily[rejectOpenId]) {
       rejectOpenId = null;
       rejectDraft = "";
-    }
+}
   }
 
   hydrateImages(list);
@@ -1599,7 +1614,8 @@ function renderAchievements() {
   const list = $("#achList");
   const entries = Object.entries(currentAch).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
   $("#achCount").textContent = entries.length;
-if (!entries.length) {
+
+  if (!entries.length) {
     list.innerHTML = `<div class="empty">${isDom ? "暂无成就，在上方添加" : "暂无成就"}</div>`;
     return;
   }
@@ -1610,7 +1626,7 @@ if (!entries.length) {
   entries.forEach(([id, a]) => {
     const submission = achSubmission(a);
     if (submission && submission.status === "approved") completedAchs.push([id, a]);
-    else activeAchs.push([id, a]);
+else activeAchs.push([id, a]);
   });
 
   const renderAchItem = (id, a) => {
@@ -1628,12 +1644,11 @@ if (!entries.length) {
 
     let subAction = "";
     if (condType === "manual" && isSub && !frozen && isToday()) {
-if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-id="${id}">申请达成</button>`;
+      if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-id="${id}">申请达成</button>`;
       else if (status === "rejected") subAction = `<button class="btn sm ghost" data-act="reapply-ach" data-id="${id}">重新申请</button>`;
     }
     if (isSub && frozen && !submission && condType === "manual") subAction = `<button class="btn sm" disabled>已冻结</button>`;
-
-    let progHtml = "";
+let progHtml = "";
     if (condType !== "manual" && condValue > 0 && !(submission && submission.status === "approved")) {
       const cur = Math.min(achProgress(a), condValue);
       const pct = Math.round((cur / condValue) * 100);
@@ -1645,13 +1660,13 @@ if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-i
     if (isDom) {
       domAction += `
         <button class="btn sm ghost" data-act="edit-ach" data-id="${id}">编辑</button>
-<button class="btn sm red" data-act="del-ach" data-id="${id}">删除</button>
+        <button class="btn sm red" data-act="del-ach" data-id="${id}">删除</button>
       `;
       if (submission && status === "pending") {
         domAction += `
           <button class="btn sm green" data-act="approve-ach" data-id="${id}">通过</button>
           <button class="btn sm red" data-act="reject-ach" data-id="${id}">不通过</button>
-        `;
+`;
       }
     }
 
@@ -1668,14 +1683,14 @@ if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-i
 
     return `
       <div class="item" style="margin-bottom:9px;">
-<div class="item-head">
+        <div class="item-head">
           <div class="item-name">${escapeHtml(a.name)}</div>
           ${statusHtml}
         </div>
         ${a.desc ? `<div class="item-desc">${escapeHtml(a.desc)}</div>` : ""}
         <div class="item-score"><span>奖励 <b style="color:var(--green)">+${a.plus || 0}</b>（常驻，仅可领取一次）</span>
           ${condType !== "manual" ? `<span style="color:var(--muted)">自动达成条件：${condType === "dailyCount" ? "累计完成" : condType === "streakDays" ? "连续打卡" : "累计专注"} ${condValue}${condType === "dailyCount" ? " 个任务" : condType === "streakDays" ? " 天" : " 分钟"}</span>` : ""}
-        </div>
+</div>
         ${progHtml}
         ${submissionHtml}
         <div class="item-actions">${subAction}${domAction}</div>
@@ -1694,7 +1709,7 @@ if (!submission) subAction = `<button class="btn sm" data-act="apply-ach" data-i
     html += `
       <details>
         <summary>✅ 已达成成就 (${completedAchs.length})</summary>
-<div class="completed-list">
+        <div class="completed-list">
           ${completedAchs.map(([id, a]) => renderAchItem(id, a)).join("")}
         </div>
       </details>
@@ -1722,7 +1737,7 @@ function renderLogs(logsObj) {
 
   list.innerHTML = entries.map(([, log]) => `
     <div class="log-item ${escapeHtml(log.role || "dom")}">
-<span class="log-time">${escapeHtml(log.time || "")}</span>
+      <span class="log-time">${escapeHtml(log.time || "")}</span>
       <span class="log-text">
         <b style="color:${log.role === "dom" ? "var(--accent)" : "var(--accent2)"}">
           ${log.role === "dom" ? "DOM" : "SUB"}
@@ -1737,14 +1752,14 @@ function renderConfessions(data) {
   const entries = Object.entries(data).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0));
   if (!entries.length) {
     list.innerHTML = `<div class="empty">暂无留言</div>`;
-    return;
+return;
   }
   list.innerHTML = entries.map(([id, c]) => `
     <div class="confession-item">
       <div class="confession-time">SUB · ${escapeHtml(c.time || "")}</div>
       <div>${escapeHtml(c.text || "")}</div>
       ${isDom ? `<button class="btn sm red" style="position:absolute;right:8px;bottom:8px;padding:2px 6px;font-size:10px;" data-act="del-confession" data-id="${id}">删除</button>` : ""}
-</div>
+    </div>
   `).join("");
   list.scrollTop = list.scrollHeight;
 }
@@ -1761,13 +1776,13 @@ function renderDomStoreItems() {
   }
   list.innerHTML = entries.map(([id, item]) => `
     <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:8px 10px; border-radius:8px;">
-      <div>
+<div>
         <div style="font-weight:700; font-size:13px;">${escapeHtml(item.name)}</div>
         <div style="font-size:11px; color:var(--muted);">${escapeHtml(item.desc || "无描述")} · ${item.cost}分</div>
       </div>
       <button class="btn sm red" data-act="del-store-item" data-id="${id}">下架</button>
     </div>
-`).join("");
+  `).join("");
 }
 
 function renderDomStoreOrders() {
@@ -1787,10 +1802,10 @@ function renderDomStoreOrders() {
   } else {
     pendingList.innerHTML = pendingOrders.map(([id, o]) => `
       <div style="background:var(--panel); padding:10px; border-radius:8px; border-left:3px solid var(--yellow);">
-        <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+<div style="display:flex; justify-content:space-between; margin-bottom:6px;">
           <div style="font-weight:700; font-size:13px;">${escapeHtml(o.itemName)} <span style="color:var(--yellow);">-${o.cost}分</span></div>
           <div style="font-size:11px; color:var(--muted);">${o.time}</div>
-</div>
+        </div>
         ${o.text ? `<div style="font-size:12px; color:var(--muted); margin-bottom:8px;">留言：${escapeHtml(o.text)}</div>` : ""}
         <div style="display:flex; gap:8px;">
           <button class="btn sm green" data-act="approve-order" data-id="${id}">同意发货</button>
@@ -1805,11 +1820,11 @@ function renderDomStoreOrders() {
   } else {
     historyList.innerHTML = historyOrders.map(([id, o]) => {
       let statusHtml = o.status === 'approved' ? `<span class="tag approved">已发货</span>` : `<span class="tag rejected">已拒绝</span>`;
-      return `
+return `
         <div style="display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:10px; border-radius:8px;">
           <div>
             <div style="font-weight:700; font-size:13px; display:flex; align-items:center; gap:6px;">
-${escapeHtml(o.itemName)} <span style="color:var(--muted);font-size:11px;">(-${o.cost}分)</span> ${statusHtml}
+              ${escapeHtml(o.itemName)} <span style="color:var(--muted);font-size:11px;">(-${o.cost}分)</span> ${statusHtml}
             </div>
             <div style="font-size:11px; color:var(--muted); margin-top:4px;">${o.time}</div>
           </div>
@@ -1829,13 +1844,13 @@ function renderSubStore() {
   }
 
   list.innerHTML = entries.map(([id, item]) => {
-    const canAfford = currentScore >= item.cost;
+const canAfford = currentScore >= item.cost;
     return `
       <div class="store-item">
         <div class="store-item-name">${escapeHtml(item.name)}</div>
         <div class="store-item-desc">${escapeHtml(item.desc || "暂无描述")}</div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-<div class="store-item-cost">${item.cost} 积分</div>
+          <div class="store-item-cost">${item.cost} 积分</div>
           <button class="btn sm ${canAfford ? '' : 'ghost'}" data-act="buy-item" data-id="${id}" ${canAfford ? '' : 'disabled'}>
             ${canAfford ? '立即兑换' : `还差 ${item.cost - currentScore} 分`}
           </button>
@@ -1857,14 +1872,14 @@ function renderSubStoreOrders() {
   }
 
   list.innerHTML = myOrders.map(([id, o]) => {
-    let statusHtml = "";
+let statusHtml = "";
     if (o.status === 'pending') statusHtml = `<span class="tag pending">待审核</span>`;
     if (o.status === 'approved') statusHtml = `<span class="tag approved">已发货</span>`;
     if (o.status === 'rejected') statusHtml = `<span class="tag rejected">已拒绝</span>`;
 
     return `
       <div class="store-order">
-<div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
           <div><b>${escapeHtml(o.itemName)}</b> <span style="color:var(--yellow);font-size:11px;">(-${o.cost}分)</span></div>
           ${statusHtml}
         </div>
@@ -1883,83 +1898,76 @@ function renderAll() {
 /* ============================================================
    姿态保持
    ============================================================ */
-const POSE_LABEL = { kneel: "跪姿", sit: "静坐", k9: "K9", stand: "站姿" };
-const POSE_PROMPTS = [
-  "跪好。手背到身后，别让我说第二遍。",
-  "姿势散了。摆回去，眼睛看着镜头。",
-  "我数三下。三、二、一——回去。",
-  "手又往前放了？背回去。",
-  "别偷懒，我就在这儿看着你。",
-  "动一下多扣一次，自己算清楚。",
-  "腰挺直，腿并好。别让我重复。",
-  "再乱动，今天的分数就归我了。"
-];
+const POSE_LABEL = { kneel: "跪姿", stand: "站姿" };
 
-/* ---------- 姿态框线：尺度自适应，跟着人体走，四种姿态各不相同 ----------
-   长度单位统一 = 画面「高度」的占比（横向要除以宽高比 ar），这样横屏竖屏都不会算错
-   w1/w2 上沿/下沿总宽、up 髋以上高度、dn 髋以下高度，全部以肩宽为单位
-   锚点是髋中心 → 不管离镜头远近、站在画面哪，框都自动套上去   */
+/* ---------- 取景框：进入时量一次，之后完全锁死 ----------
+框宽 = 躯干宽 ×1.3；上沿在脖子，下沿站姿到膝盖、跪姿到脚背。
+   为什么不让框跟着人走：一跟，人站起来框跟着上移，就抓不到起身了。 */
 const POSE_FRAME = {
-  stand: { w1: 1.30, w2: 1.65, up: 2.35, dn: 2.15, label: "站姿 · 全身入框" },
-  sit:   { w1: 1.60, w2: 2.05, up: 1.80, dn: 1.15, label: "静坐 · 全身入框" },
-  kneel: { w1: 1.45, w2: 1.85, up: 1.90, dn: 1.50, label: "跪姿 · 全身入框" },
-  k9:    { w1: 1.95, w2: 2.80, up: 1.60, dn: 1.50, label: "K9 · 全身入框" }
+  stand: { label: "站姿 · 脖子到膝盖", botTo: "knee" },
+  kneel: { label: "跪姿 · 脖子到脚背", botTo: "ankle" }
 };
-const FRAME_TOL = 1.0;    // 整框宽容度：觉得太紧调大（如 1.1），太松调小
-const FRAME_SLACK = 2;    // 允许几个末端点（脚尖/手腕）压在框外，避免一直误停
-const FRAME_PROMPTS = [
-  "出框了。整个人回到框里，别把自己切出去。",
-  "头也进来。框不是给你露一半的。",
-  "退回去，全身都在框里，我才认。",
-  "往中间站。再往外挪，时间就一直停着。",
-  "框线看不见吗？回到框里，别让我重复。"
-];
-const FRAME_POINTS = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
-const frameOf = (p) => POSE_FRAME[p] || POSE_FRAME.stand;
+const HALF_W = 0.70;        // 框半宽 = 肩宽 × 0.70 → 总宽 ≈ 1.4 倍肩宽（比躯干略宽）
+const EDGE_TOL = 0.03;      // 贴边 3% 内不算出框，防关键点抖动误停
+const SHRINK_LIMIT = 0.85;  // 人体投影小于锁定时的 85%，就算"退远了"
+const AIM_FRAMES = 16;      // 对准阶段累计的有效帧数（约 2 秒）
 
-/* 点是否在梯形框内（坐标均为画面占比 0~1） */
-function frameHit(fr, x, y) {
-  if (y < fr.top || y > fr.bot) return false;
-  const t = (y - fr.top) / (fr.bot - fr.top || 1);
-  return Math.abs(x - fr.cx) <= fr.hw1 + (fr.hw2 - fr.hw1) * t;
-}
+/* 点位的中文名，按人自己的左右说，不按画面 */
+const PT_NAME = {
+  11: "左肩", 12: "右肩", 23: "左髋", 24: "右髋",
+  25: "左膝", 26: "右膝", 27: "左脚", 28: "右脚",
+  13: "左肘", 14: "右肘", 15: "左手", 16: "右手"
+};
+const MUST_PTS = [11, 12, 23, 24, 25, 26];   // 肩、髋、膝：必须看见且在框内
+const KNEE_PTS = [25, 26];
+const ARM_PTS = [13, 14, 15, 16];            // 肘、腕：看见就必须在框内，看不见视为背在身后
 
-/* 由髋中心 (cx,cy) 与肩宽 s 现算梯形；s 以画面高度为单位，横向换算除以宽高比 ar */
-function frameAt(pose, cx, cy, s, ar = 1) {
-const f = frameOf(pose), k = Math.max(0.04, s || 0.22) * FRAME_TOL;
-  return { cx, top: cy - f.up * k, bot: cy + f.dn * k, hw1: (f.w1 * k) / 2 / ar, hw2: (f.w2 * k) / 2 / ar };
+/* 点是否在取景框内（坐标均为画面占比 0~1） */
+function rectHit(fr, x, y) {
+  return x >= fr.cx - fr.half - EDGE_TOL && x <= fr.cx + fr.half + EDGE_TOL
+      && y >= fr.top - EDGE_TOL && y <= fr.bot + EDGE_TOL;
 }
 
 /* 视频 cover 铺满元素时的换算参数 */
 function stageMap(v) {
-  const s = Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
+const s = Math.max(v.clientWidth / v.videoWidth, v.clientHeight / v.videoHeight);
   return { s, ox: (v.clientWidth - v.videoWidth * s) / 2, oy: (v.clientHeight - v.videoHeight * s) / 2,
     cw: v.clientWidth, ch: v.clientHeight, vw: v.videoWidth, vh: v.videoHeight };
 }
 
-function renderPoseFrame(pose, fr) {
+function renderPoseFrame(fr, label) {
   const el = $("#poseFrame"), lbl = $("#poseFrameLabel");
-  if (!el) return;
-  const f = fr || frameAt(pose, .5, .55, .22);
-  const pts = [[f.cx - f.hw1, f.top], [f.cx + f.hw1, f.top], [f.cx + f.hw2, f.bot], [f.cx - f.hw2, f.bot]]
-    .map(([x, y]) => `${(x * 100).toFixed(1)},${(y * 100).toFixed(1)}`).join(" ");
-  el.querySelector("polygon").setAttribute("points", pts);
-  el.querySelector("path").setAttribute("d", `M0 0H100V100H0Z M${pts.replace(/ /g, " L")}`);
-el.classList.remove("bad", "hidden");
+  if (!el || !fr) return;
+  const x1 = (fr.cx - fr.half) * 100, x2 = (fr.cx + fr.half) * 100;
+  const y1 = fr.top * 100, y2 = fr.bot * 100;
+  const r = $("#poseRect");
+  if (r) { r.setAttribute("x", x1); r.setAttribute("y", y1); r.setAttribute("width", x2 - x1); r.setAttribute("height", y2 - y1); }
+  const m = $("#poseMask");
+  if (m) m.setAttribute("d", `M0 0H100V100H0Z M${x1.toFixed(1)},${y1.toFixed(1)} H${x2.toFixed(1)} V${y2.toFixed(1)} H${x1.toFixed(1)} Z`);
+  el.classList.remove("bad", "hidden");
   if (lbl) {
-    lbl.style.left = `${(f.cx * 100).toFixed(1)}%`;
-    lbl.style.transform = "translateX(-50%)";
-    lbl.style.top = `calc(${(f.top * 100).toFixed(1)}% - 18px)`;
-    lbl.textContent = frameOf(pose).label;
+    lbl.style.left = `${fr.cx * 100}%`; lbl.style.transform = "translateX(-50%)";
+    lbl.style.top = `calc(${y1}% - 20px)`;
+lbl.textContent = label || "";
     lbl.classList.remove("bad", "hidden");
   }
 }
 
-function showFramePrompt() {
+/* 超大提示条：level = bad(红) / aim(黄) / ok(绿) */
+function tip(level, msg) {
   const el = $("#posePrompt");
-  if (!el || !el.classList.contains("hidden")) return;
-  el.textContent = FRAME_PROMPTS[Math.floor(Math.random() * FRAME_PROMPTS.length)];
-  el.classList.remove("hidden");
+  if (!el) return;
+  if (el.dataset.msg === msg) return;
+  el.dataset.msg = msg;
+  el.textContent = msg;
+  el.className = `pose-prompt ${level}`;
+}
+function hideTip() {
+  const el = $("#posePrompt");
+  if (!el) return;
+  el.dataset.msg = "";
+  el.className = "pose-prompt hidden";
+  el.textContent = "";
 }
 
 function fmtClock(sec) {
@@ -1976,7 +1984,7 @@ function postureNet(plus, violations) {
   const deduct = v > 5 ? p * 0.2 * (v - 5) : 0;
   const r = Math.round(reward);
   const d = Math.round(deduct);
-return { reward: r, deduct: d, net: r - d };
+  return { reward: r, deduct: d, net: r - d };
 }
 
 function renderPostures() {
@@ -2046,118 +2054,64 @@ let photoHtml = "";
   hydrateImages(list);
 }
 
-/* ---------- 姿态判定：优先 3D 世界坐标（米制，不受距离/透视影响） ---------- */
-function angleAt(a, b, c) {
-  const abx = a.x - b.x, aby = a.y - b.y, abz = (a.z || 0) - (b.z || 0);
-  const cbx = c.x - b.x, cby = c.y - b.y, cbz = (c.z || 0) - (b.z || 0);
-  const m1 = Math.hypot(abx, aby, abz), m2 = Math.hypot(cbx, cby, cbz);
-if (!m1 || !m2) return 180;
-  const dot = abx * cbx + aby * cby + abz * cbz;
-  return (Math.acos(Math.max(-1, Math.min(1, dot / (m1 * m2)))) * 180) / Math.PI;
+/* ---------- 判定：只看"该在框里的部位在不在框里" ----------
+   不再算关节角，也不再有"看不清就放过"—— 看不见就是不能确认，就是不合格。 */
+function judgeFrame(pose, st, fr) {
+  // ① 肩、髋、膝：必须看见，且在框内
+  for (const i of MUST_PTS) {
+    const p = st[i];
+    if (!p || (p.visibility !== undefined && p.visibility < 0.55)) {
+      return { ok: false, level: "aim", msg: `看不见你的${PT_NAME[i]}` };
 }
-
-/* 关键点是否可信 */
-const visP = (p) => !!p && (p.visibility === undefined || p.visibility >= 0.5);
-
-/* 体尺：用「同一段骨在画面里的长度 ÷ 它在世界坐标里的真实米长」求比例，
-   八段取中位数 → 得到「1 米 = 多少画面高度」，再乘 0.40m（成人肩宽）就是尺度。
-   这样手臂伸向镜头（2D 缩短）也不会把整条框带歪，比只量肩宽稳得多 */
-function bodyScale(lm, ar = 1, wl = null) {
-  const seg = [[11, 13], [12, 14], [13, 15], [14, 16], [23, 25], [24, 26], [25, 27], [26, 28]];
-  const rs = [], d2s = [];
-  for (const [a, b] of seg) {
-    if (!lm[a] || !lm[b]) continue;
-    const d2 = Math.hypot((lm[a].x - lm[b].x) * ar, lm[a].y - lm[b].y);
-    if (d2 < 0.02) continue;
-    d2s.push(d2);
-    if (wl && wl[a] && wl[b]) {
-      const d3 = Math.hypot(
-        wl[a].x - wl[b].x,
-        wl[a].y - wl[b].y,
-        (wl[a].z || 0) - (wl[b].z || 0)
-      );
-      if (d3 > 0.05) rs.push(d2 / d3);   // 画面比例 / 米
+    if (!rectHit(fr, p.x, p.y)) {
+      return { ok: false, level: "bad", msg: `${PT_NAME[i]}出框了，收回来` };
     }
   }
-  const med = (v) => { v.sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
-if (rs.length >= 4) return 0.40 * med(rs);          // 40cm 肩宽
-  if (d2s.length) return med(d2s) / 0.94;             // 没有 3D 时按经验骨长比兜底
-  return 0;
-}
 
-/* 框的锚点：髋中心，看不清就退回肩中心并下移 */
-function bodyAnchor(lm) {
-  if (lm[23] && lm[24]) return { x: (lm[23].x + lm[24].x) / 2, y: (lm[23].y + lm[24].y) / 2 };
-  if (lm[11] && lm[12]) return { x: (lm[11].x + lm[12].x) / 2, y: (lm[11].y + lm[12].y) / 2 + 0.18 };
-  return null;
-}
-
-/* 视频坐标 → 元素坐标（处理 object-fit: cover 的裁切偏移） */
-function toStage(lm, m) {
-  return lm.map((p) => p ? {
-    x: (p.x * m.vw * m.s + m.ox) / m.cw,
-    y: (p.y * m.vh * m.s + m.oy) / m.ch,
-    z: p.z, visibility: p.visibility
-  } : null);
-}
-
-/* 关键点指数平滑，压制 lite/full 都有的抖动 */
-function smoothLM(prev, cur, k) {
-  if (!prev || prev.length !== cur.length) return cur.slice();
-  return cur.map((c, i) => {
-    const p = prev[i];
-    if (!c || !p) return c;
-    return {
-      x: p.x + (c.x - p.x) * k,
-      y: p.y + (c.y - p.y) * k,
-      z: (p.z || 0) + ((c.z || 0) - (p.z || 0)) * k,
-      visibility: c.visibility
-};
-  });
-}
-
-function checkPosture(pose, lm, wl) {
-  const L = 11, R = 12, LW = 15, RW = 16, LH = 23, RH = 24, LK = 25, RK = 26, LA = 27, RA = 28;
-  for (const i of [L, R, LH, RH, LK, RK, LA, RA]) {
-    if (!visP(lm[i])) return { ok: true, unknown: true };
+  // ③ 肘和手：看得见就必须在框内；看不见＝背在身后，算合格
+  for (const i of ARM_PTS) {
+    const p = st[i];
+    if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
+    if (!rectHit(fr, p.x, p.y)) return { ok: false, level: "bad", msg: "手臂超出框了，收回身体两侧" };
   }
 
-  // 退化为 2D 也能算（angleAt 里 z 为 0 时等价于平面角）
-  const W = (wl && wl.length && wl[LH] && wl[LK]) ? wl : lm;
-  const kL = angleAt(W[LH], W[LK], W[LA]);
-  const kR = angleAt(W[RH], W[RK], W[RA]);
-  const hipL = angleAt(W[L], W[LH], W[LK]);
-
-  const shY = (W[L].y + W[R].y) / 2, hipY = (W[LH].y + W[RH].y) / 2;
-  const knY = (W[LK].y + W[RK].y) / 2, anY = (W[LA].y + W[RA].y) / 2;
-  const trunk = Math.max(0.05, Math.hypot(W[L].x - W[LH].x, W[L].y - W[LH].y, (W[L].z || 0) - (W[LH].z || 0)));
-  const upright = Math.abs(hipY - shY) / trunk;   // 1=躯干竖直，0=躯干水平
-
-  // 手在身后：手腕落在髋的高度带内、横向收在躯干宽度里（垂手会被排除）
-  // 手若压根看不见（visibility 低），说明手不在身前 → 本身就符合"背在身后"，直接放行
-  const wrY = (W[LW].y + W[RW].y) / 2;
-  const wrX = (W[LW].x + W[RW].x) / 2, hipX = (W[LH].x + W[RH].x) / 2;
-const wrVis = Math.min(lm[LW] ? (lm[LW].visibility ?? 1) : 1, lm[RW] ? (lm[RW].visibility ?? 1) : 1);
-  const handsBack = wrVis < 0.55 ||
-    (wrY > hipY - trunk * 0.5 && wrY < hipY + trunk * 0.42 && Math.abs(wrX - hipX) < trunk * 0.55);
-
-  if (pose === "stand") {
-    return { ok: handsBack && kL > 152 && kR > 152 && upright > 0.8 && anY > knY };
+  // ④ 防退远：肩到膝的投影不能比锁定时小三成以上
+  const sy = (st[11].y + st[12].y) / 2, ky = (st[25].y + st[26].y) / 2;
+  const span = ky - sy;
+  if (fr.span0 && span < fr.span0 * SHRINK_LIMIT) {
+    return { ok: false, level: "aim", msg: "离太远了，靠近一点" };
   }
-  if (pose === "sit") {
-    // 坐：髋部折起（腿前伸或盘腿，膝角可能很小，不能设下限），靠髋角区分站与坐
-    return { ok: handsBack && upright > 0.72 && hipL > 55 && hipL < 150 };
-  }
-  if (pose === "kneel") {
-    // 跪：3D 里膝盖明显折叠（2D 正面投影几乎共线，这是之前判不准的主因）
-    // 跪直时躯干与大腿同向（髋角接近 180），这是与盘腿/坐姿的关键区别
-    return { ok: handsBack && upright > 0.7 && hipL > 150 && kL < 138 && kR < 138 };
-  }
-  if (pose === "k9") {
-    // 趴：躯干接近水平，手腕与膝盖大致同高
-    return { ok: upright < 0.68 && Math.abs(wrY - knY) < trunk * 0.55 };
+  if (fr.span0 && span > fr.span0 * 1.25) {
+    return { ok: false, level: "aim", msg: "离太近了，往后退" };
   }
   return { ok: true };
+}
+
+/* 用对准阶段采集的若干帧算出框，之后固定不动 */
+function buildFrame(pose, samples) {
+  const med = (arr) => { const v = arr.slice().sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const sx = med(samples.map((s) => (s[11].x + s[12].x) / 2));
+  const hx = med(samples.map((s) => (s[23].x + s[24].x) / 2));
+const sy = med(samples.map((s) => (s[11].y + s[12].y) / 2));
+  const ky = med(samples.map((s) => (s[25].y + s[26].y) / 2));
+  const sw = med(samples.map((s) => Math.abs(s[11].x - s[12].x)));
+
+  let bot = ky;
+  if (pose === "kneel") {
+    const ankles = samples.filter((s) => s[27] && s[28] && s[27].visibility > 0.5 && s[28].visibility > 0.5);
+    bot = ankles.length >= 4 ? med(ankles.map((s) => (s[27].y + s[28].y) / 2)) + sw * 0.10 : ky + sw * 0.95;
+  } else {
+    bot = ky + sw * 0.08;
+  }
+
+  return {
+    cx: (sx + hx) / 2,
+    top: Math.max(0.02, sy - sw * 0.10),   // 脖子根部
+    bot: Math.min(0.97, bot),              // 不许顶出画面底
+    half: Math.max(0.05, sw * HALF_W),
+    span0: ky - sy,               // 锁定时肩到膝的投影高度，用来防退远
+    sw
+  };
 }
 
 /* 识别资源：国内优先走 jsDelivr 的 gcore / fastly 节点，再回落本站与官方源 */
@@ -2166,7 +2120,7 @@ const POSE_GH2 = "https://fastly.jsdelivr.net/gh/1653571986-lgtm/date@main";
 const POSE_ASSETS = {
   bundles: [
     POSE_GH + "/vision_bundle.mjs",
-    POSE_GH2 + "/vision_bundle.mjs",
+POSE_GH2 + "/vision_bundle.mjs",
     "./vision_bundle.mjs",
     "./pose-model/vision_bundle.mjs",
     "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
@@ -2193,10 +2147,10 @@ const POSE_ASSETS = {
 };
 
 function setPoseStatus(state) {
-const el = $("#poseStatus");
+  const el = $("#poseStatus");
   const retry = $("#poseRetryBtn");
   if (!el) return;
-  if (state === "loading") {
+if (state === "loading") {
     el.className = "pose-status";
     el.textContent = "正在加载识别引擎…";
     if (retry) retry.classList.add("hidden");
@@ -2229,8 +2183,8 @@ async function ensurePoseLandmarker() {
   let vision = null;
   for (const url of POSE_ASSETS.bundles) {
     try { vision = await import(url); break; }
-catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败"; console.warn("识别组件加载失败：", url); }
-  }
+    catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败"; console.warn("识别组件加载失败：", url); }
+}
   if (!vision) { setPoseStatus("warn"); throw new Error(poseLastError || "识别组件加载失败"); }
 
   let lastErr = null;
@@ -2254,10 +2208,10 @@ catch (e) { poseLastError = "1/3 组件 vision_bundle.mjs 加载失败"; console
         try {
           poseTracker = await vision.PoseLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: modelPath, delegate },
-runningMode: "VIDEO",
+            runningMode: "VIDEO",
             numPoses: 1,
             minPoseDetectionConfidence: 0.55,
-            minPosePresenceConfidence: 0.5,
+minPosePresenceConfidence: 0.5,
             minTrackingConfidence: 0.5
           });
           setPoseStatus("ok");
@@ -2276,12 +2230,6 @@ runningMode: "VIDEO",
   throw lastErr || new Error(poseLastError);
 }
 
-function showPosePrompt() {
-  const el = $("#posePrompt");
-  if (!el) return;
-  el.textContent = POSE_PROMPTS[Math.floor(Math.random() * POSE_PROMPTS.length)];
-  el.classList.remove("hidden");
-}
 
 function updatePoseUI() {
   if (!poseRun) return;
@@ -2289,14 +2237,14 @@ function updatePoseUI() {
   const total = Number(t.minutes) * 60;
   $("#poseCount").textContent = fmtClock(poseRun.remain);
   $("#poseBar").style.width = `${Math.max(0, Math.min(100, (poseRun.remain / total) * 100))}%`;
-$("#poseViolations").textContent = poseRun.violations;
+  $("#poseViolations").textContent = poseRun.violations;
   const n = postureNet(t.plus, poseRun.violations);
   $("#poseReward").textContent = `${n.net >= 0 ? "+" : ""}${n.net}`;
 }
 
 async function capturePosePhoto() {
   const run = poseRun;
-  const video = $("#poseVideo");
+const video = $("#poseVideo");
   if (!run || !video || !video.videoWidth) return;
   const w = 400;
   const h = Math.round((w * video.videoHeight) / video.videoWidth);
@@ -2319,18 +2267,17 @@ async function capturePosePhoto() {
 async function startPoseSession(id) {
   if (isDom) return;
   if (frozen) return toast("面板已冻结", "err");
-if (!isToday()) return toast("只能在今天开始姿态任务", "err");
+  if (!isToday()) return toast("只能在今天开始姿态任务", "err");
   if (poseRun && !poseRun.ended) return toast("已有一段姿态正在进行", "err");
   const t = postureTasks[id];
   if (!t) return toast("任务不存在，请刷新", "err");
   if (t.result) return toast("该任务已结束", "err");
-
-  const total = Number(t.minutes) * 60;
+const total = Number(t.minutes) * 60;
   poseRun = {
     id, task: t, remain: total, total,
-    last: performance.now(), lastDet: 0, lastFrame: 0, violations: 0, badSince: 0, noPersonSince: 0,
-    seen: true, inFrame: true, postureOk: true, sat: 0, anchor: null, fr: null,
-    sm: null, wsm: null, frameDirty: false, tooClose: false,
+    last: performance.now(), lastDet: 0, violations: 0, badSince: 0, noPersonSince: 0,
+    seen: false, inFrame: true, sat: 0, fr: null, judge: null,
+    sm: null, phase: "aim", buf: [], aimStart: 0, tipState: "", okAt: 0,
     counted: false, captured: false, ended: false
   };
 
@@ -2343,7 +2290,7 @@ if (!isToday()) return toast("只能在今天开始姿态任务", "err");
   try {
     poseStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-audio: false
+      audio: false
     });
   } catch (e) {
     stopPoseSession();
@@ -2354,7 +2301,7 @@ audio: false
   const video = $("#poseVideo");
   video.srcObject = poseStream;
   try { await video.play(); } catch (e) {}
-  addLog("开始姿态保持", `${POSE_LABEL[t.pose] || "姿态"} ${t.minutes} 分钟`);
+addLog("开始姿态保持", `${POSE_LABEL[t.pose] || "姿态"} ${t.minutes} 分钟`);
 
   try { await ensurePoseLandmarker(); }
   catch (e) { console.warn("姿态模型加载失败", e); toast("姿态识别未启动，当前仅计时", "err"); }
@@ -2373,104 +2320,98 @@ audio: false
       poseRun.lastDet = now;
       try {
         const r = poseTracker.detectForVideo(video, now);
-const lm0 = r && r.landmarks && r.landmarks[0];
+        const lm0 = r && r.landmarks && r.landmarks[0];
         if (lm0) {
           const wl0 = (r.worldLandmarks && r.worldLandmarks[0]) || null;
           poseRun.sm = smoothLM(poseRun.sm, lm0, .55);     // 2D 给框线用
           poseRun.wsm = wl0 ? smoothLM(poseRun.wsm, wl0, .55) : null;  // 3D 给姿态判定用
-          const lm = poseRun.sm;
+const lm = poseRun.sm;
 
           const st = toStage(lm, stageMap(video));
-          const ar = video.clientWidth / Math.max(1, video.clientHeight);
-          const s = bodyScale(st, ar, poseRun.wsm), a = bodyAnchor(st);
-          if (a && s > 0.03) {
-            const k = poseRun.anchor ? 0.2 : 1;   // 首帧直接对齐，之后慢速跟随，避免框发抖
-            const A = poseRun.anchor || { x: a.x, y: a.y, s };
-            poseRun.anchor = {
-              x: A.x + (a.x - A.x) * k,
-              y: A.y + (a.y - A.y) * k,
-              s: A.s + (s - A.s) * k
-            };
-            poseRun.fr = frameAt(poseRun.task.pose, poseRun.anchor.x, poseRun.anchor.y, poseRun.anchor.s, ar);
-            poseRun.frameDirty = true;
-}
-          const fr = poseRun.fr || frameAt(poseRun.task.pose, .5, .55, .22, ar);
 
-          // 允许最多 FRAME_SLACK 个末端点压在框外（脚尖/被遮挡的手），其余必须全在框内
-          let outCount = 0;
-          for (const i of FRAME_POINTS) {
-            const p = st[i];
-            if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
-            if (!frameHit(fr, p.x, p.y)) outCount++;
-            if (outCount > FRAME_SLACK) break;
+          // ---------- 阶段一：对准，量出框，之后框就锁死 ----------
+          if (poseRun.phase === "aim") {
+            if (!poseRun.aimStart) poseRun.aimStart = now;
+            const ready = MUST_PTS.every((i) => st[i] && (st[i].visibility === undefined || st[i].visibility >= 0.55));
+            if (!ready) {
+              poseRun.buf.length = 0;
+              tip("aim", "退后一点，膝盖以上要全在画面里");
+              poseRun.tipState = "aim";
+            } else {
+              poseRun.buf.push(st.map((q) => (q ? { x: q.x, y: q.y, visibility: q.visibility } : null)));
+              if (poseRun.buf.length > 24) poseRun.buf.shift();
+              const forced = now - poseRun.aimStart > 45000;
+              const tryLock = poseRun.buf.length >= AIM_FRAMES || (forced && poseRun.buf.length >= 6);
+              const cand = tryLock ? buildFrame(poseRun.task.pose, poseRun.buf.slice(-Math.max(6, Math.min(AIM_FRAMES, poseRun.buf.length)))) : null;
+if (cand && (cand.bot - cand.top > 0.93 || cand.half * 2 > 0.95)) {
+                // 框比画面还大 = 人贴太近，退到能装下再说
+                poseRun.buf.length = 0;
+                tip("aim", "往后退，整个人要装进画面");
+                poseRun.tipState = "aim";
+              } else if (cand) {
+                const n = Math.max(6, Math.min(AIM_FRAMES, poseRun.buf.length));
+                poseRun.fr = cand;
+                poseRun.phase = "run";
+                poseRun.sat = 0;
+                poseRun.tipState = "recover";
+                poseRun.okAt = now;
+                renderPoseFrame(poseRun.fr, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
+                tip("ok", "位置锁定，开始");
+              } else {
+                const left = Math.max(1, Math.ceil((AIM_FRAMES - poseRun.buf.length) / 8));
+                tip("aim", `保持不动，正在锁定 ${left}`);
+                poseRun.tipState = "aim";
+              }
+            }
+            poseRun.seen = true;
+          } else {
+            // ---------- 阶段二：只看该在框里的部位在不在框里 ----------
+const j = judgeFrame(poseRun.task.pose, st, poseRun.fr);
+            poseRun.judge = j;
+            poseRun.sat = Math.max(-3, Math.min(4, (poseRun.sat || 0) + (j.ok ? -1 : 1)));
+            poseRun.seen = true;
           }
-          poseRun.inFrame = outCount <= FRAME_SLACK;
-          // 框已经顶出画面 = 人贴太近，直接告诉他退
-          poseRun.tooClose = (fr.bot - fr.top) > 1.12;   // 框比画面还高出 12% 才算人贴太近
-          poseRun.postureOk = checkPosture(poseRun.task.pose, lm, poseRun.wsm).ok;
-          poseRun.seen = true;
         } else {
           poseRun.seen = false;
         }
       } catch (e) { /* 单帧异常忽略 */ }
     }
 
-    // 框线跟着人走，但每 200ms 重绘一次就够，省性能
-    if (poseRun.frameDirty && now - poseRun.lastFrame > 200) {
-      poseRun.lastFrame = now;
-      poseRun.frameDirty = false;
-      renderPoseFrame(poseRun.task.pose, poseRun.fr);
-}
-
-    // 画面里没人：暂停计时，不记违规
-    if (usable && !poseRun.seen) {
-      if (!poseRun.noPersonSince) poseRun.noPersonSince = now;
-      if (now - poseRun.noPersonSince > 4000) {
-        const el = $("#posePrompt");
-        if (el && el.classList.contains("hidden")) {
-          el.textContent = "站到画面里，让镜头能看清你。";
-          el.classList.remove("hidden");
-        }
-      }
-      poseRAF = requestAnimationFrame(loop);
-      return;
-    }
-    poseRun.noPersonSince = 0;
-
-    // 连续 3 帧（约 360ms）才认定越界：单帧抖动不再停表，恢复也留 1 帧确认
-    const rawBad = !poseRun.inFrame || poseRun.postureOk === false;
-    poseRun.sat = Math.max(-3, Math.min(4, (poseRun.sat || 0) + (rawBad ? 1 : -1)));
-    const bad = usable && poseRun.sat >= 3;
-
+    // 连续 3 帧（约 360ms）才认定出框，单帧抖动不表
+    const bad = usable && poseRun.seen && poseRun.phase === "run" && poseRun.sat >= 3;
     $("#poseFrame").classList.toggle("bad", bad);
     $("#poseFrameLabel").classList.toggle("bad", bad);
 
-    if (!bad) {
-      if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
-      $("#posePrompt").classList.add("hidden");
-      poseRun.remain = Math.max(0, poseRun.remain - dt);
-updatePoseUI();
-      if (poseRun.remain <= 10 && !poseRun.captured) { poseRun.captured = true; capturePosePhoto(); }
-      if (poseRun.remain <= 0) { finishPoseSession(true); return; }
-    } else {
-      // 越界：停表并提示；持续满 2 秒才记一次违规
-      if (poseRun.tooClose) {
-        const el = $("#posePrompt");
-        if (el && el.classList.contains("hidden")) {
-          el.textContent = "太近了。往后退半步，整个人要完整落在框里。";
-          el.classList.remove("hidden");
+    if (usable) {
+      if (!poseRun.seen) {
+        if (!poseRun.noPersonSince) poseRun.noPersonSince = now;
+        if (now - poseRun.noPersonSince > 3000) { tip("aim", "站到画面里，让镜头看清你"); poseRun.tipState = "aim"; }
+      } else if (poseRun.phase === "aim") {
+        poseRun.noPersonSince = 0;
+      } else if (bad) {
+        poseRun.noPersonSince = 0;
+        tip("bad", (poseRun.judge && poseRun.judge.msg) || "回到框里");
+        poseRun.tipState = "bad";
+if (!poseRun.badSince) poseRun.badSince = now;
+        // 持续满 2 秒才记一次违规，避免抖动狂记
+        if (now - poseRun.badSince > 2000 && !poseRun.counted) {
+          poseRun.counted = true;
+          poseRun.violations++;
+          updatePoseUI();
         }
-      } else if (!poseRun.inFrame) {
-        showFramePrompt();
-      }
-      if (!poseRun.badSince) poseRun.badSince = now;
-      if (now - poseRun.badSince > 2000 && !poseRun.counted) {
-        poseRun.counted = true;
-        poseRun.violations++;
-        if (poseRun.inFrame) showPosePrompt();
+      } else {
+        poseRun.noPersonSince = 0;
+        if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
+        if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", "很好，保持住"); }
+        else if (now - poseRun.okAt > 1200) hideTip();
+        // 姿势合格才走表
+        poseRun.remain = Math.max(0, poseRun.remain - dt);
         updatePoseUI();
+        if (poseRun.remain <= 10 && !poseRun.captured) { poseRun.captured = true; capturePosePhoto(); }
+        if (poseRun.remain <= 0) { finishPoseSession(true); return; }
       }
     }
+
     poseRAF = requestAnimationFrame(loop);
   };
   poseRAF = requestAnimationFrame(loop);
@@ -2478,8 +2419,8 @@ updatePoseUI();
 
 function stopPoseStream() {
   if (poseRAF) { cancelAnimationFrame(poseRAF); poseRAF = null; }
-  if (poseStream) {
-poseStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+if (poseStream) {
+    poseStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
     poseStream = null;
   }
   const video = $("#poseVideo");
@@ -3827,6 +3768,7 @@ function bootApp() {
 initLogin();
 
 </script>
+
 
 </body>
 </html>
