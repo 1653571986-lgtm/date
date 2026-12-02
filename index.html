@@ -428,7 +428,8 @@ function bindListeners() {
     const btn = e.target.closest("[data-act]"); if (!btn) return;
     const act = btn.dataset.act, id = btn.dataset.id;
     const actions = {
-      "apply": () => openApply(id), "reapply": () => openApply(id),
+      "apply-daily": () => openApply('daily', id), "reapply": () => openApply('daily', id),
+      "apply-ach": () => openApply('ach', id),
       "approve-daily": () => review("daily", id, "approved"), "fail-daily": () => review("daily", id, "failed"),
       "approve-ach": () => review("ach", id, "approved"), "reject-ach": () => review("ach", id, "rejected"),
       "del-daily": () => { if (confirm("删除任务？")) dbSet(getPath(`dailyTasks/${id}`), null); },
@@ -501,13 +502,33 @@ function bindListeners() {
     $("#domStoreClose").onclick = () => $("#domStoreDialog").close();
     $("#sAddItemBtn").onclick = async () => { const n = $("#sItemName").value.trim(), c = +$("#sItemCost").value; if (n && c > 0) { await dbPush("global/store/items", { name: n, cost: c, desc: $("#sItemDesc").value.trim(), createdAt: Date.now() }); $("#sItemName").value = ""; showToast("已上架"); } };
     $("#cleanPhotosBtn").onclick = async () => { if (!confirm("清理所有图片凭证？")) return; const updates = {}; const snap = await dbGet("dates"); const ach = await dbGet("global/achievements"); Object.entries(snap || {}).forEach(([d, v]) => { Object.keys(v.dailyTasks || {}).forEach(t => { if (v.dailyTasks[t].submission?.image) updates[`dates/${d}/dailyTasks/${t}/submission/image`] = null; }); }); Object.entries(ach || {}).forEach(([a, v]) => { Object.entries(v.submissions || {}).forEach(([d, s]) => { if (s.image) updates[`global/achievements/${a}/submissions/${d}/image`] = null; }); }); await dbUpdate("/", updates); showToast("已清理"); };
+    $("#cleanOldDataBtn").onclick = async () => { if (!confirm("清理 30 天前的所有数据？")) return; const snap = await dbGet("dates"); const updates = {}; Object.keys(snap || {}).forEach(d => { if ((new Date() - new Date(d)) / 864e5 > 30) updates[`dates/${d}`] = null; }); await dbUpdate("/", updates); showToast("历史数据已清理"); };
+    
+    // 修复：漏掉的日志清理按钮
+    $("#clearLogBtn").onclick = async () => {
+      if (!confirm("确定要清除当天的所有操作日志吗？")) return;
+      try {
+        await dbSet(getPath("logs"), null);
+        showToast("日志已清除", "ok");
+      } catch (e) {
+        console.error(e);
+        showToast("清除失败", "err");
+      }
+    };
   } else {
     // SUB 专属控制
     $$(".mood-btn").forEach(b => b.onclick = () => dbSet(getPath("mood"), { mood: b.dataset.mood, time: getTime() }));
     $("#confessionSendBtn").onclick = () => { const i = $("#confessionInput"); if (i.value.trim()) { dbPush("global/confessions", { text: i.value.trim(), time: getTime(), ts: Date.now() }); i.value = ""; } };
     $("#subApplyCancel").onclick = () => $("#subApplyDialog").close();
     $("#subApplyImg").onchange = async e => { const f = e.target.files[0]; if (f) { const r = new FileReader(); r.onload = ev => { const img = new Image(); img.src = ev.target.result; img.onload = () => { const c = document.createElement("canvas"), ctx = c.getContext("2d"), w = Math.min(img.width, 600), h = img.height * (w / img.width); c.width = w; c.height = h; ctx.drawImage(img, 0, 0, w, h); $("#subImgPreview").src = c.toDataURL("image/jpeg", 0.6); $("#subImgPreview").classList.remove("hidden"); $("#subImgPreview").dataset.base64 = c.toDataURL("image/jpeg", 0.6); }; }; r.readAsDataURL(f); } };
-    $("#subApplySend").onclick = () => { const txt = $("#subApplyText").value.trim(), img = $("#subImgPreview").dataset.base64 || null; if (txt) { dbSet(getPath(`dailyTasks/${currentApply.id}/submission`), { text: txt, image: img, status: "pending", time: getTime(), ts: Date.now() }); addLog("申请完成任务", currentApply.name); $("#subApplyDialog").close(); } };
+    $("#subApplySend").onclick = () => { 
+      const txt = $("#subApplyText").value.trim(), img = $("#subImgPreview").dataset.base64 || null; 
+      if (!txt) return showToast("请填写说明", "err");
+      const path = currentApply.type === 'daily' ? getPath(`dailyTasks/${currentApply.id}/submission`) : `global/achievements/${currentApply.id}/submissions/${currentDate}`;
+      dbSet(path, { text: txt, image: img, status: "pending", time: getTime(), ts: Date.now() }); 
+      addLog("申请完成", currentApply.name); 
+      $("#subApplyDialog").close(); 
+    };
     $("#startFocusBtn").onclick = startFocus;
     $("#giveUpFocusBtn").onclick = () => { if (confirm("放弃专注？")) endFocus(false); };
     $("#finishFocusBtn").onclick = () => { $("#focusDone").classList.add("hidden"); $("#focusIdle").classList.remove("hidden"); addLog("完成专注"); };
@@ -643,7 +664,18 @@ function renderAll() { renderDaily(); renderAch(); renderPosture(); }
 function resetDailyForm() { $("#dEditId").value = ""; $("#dName").value = ""; $("#dDesc").value = ""; $("#dType").value = "daily"; $("#dLimitWrap").classList.add("hidden"); $("#dAddBtn").textContent = "发布任务"; $("#dCancelBtn").classList.add("hidden"); }
 function resetAchForm() { $("#aEditId").value = ""; $("#aName").value = ""; $("#aDesc").value = ""; $("#aAddBtn").textContent = "添加成就"; $("#aCancelBtn").classList.add("hidden"); }
 function fillForm(type, id) { if (type === 'daily') { const t = state.daily[id]; $("#dEditId").value = id; $("#dName").value = t.name; $("#dDesc").value = t.desc || ""; $("#dType").value = t.type; $("#dPlus").value = t.plus; $("#dMinus").value = t.minus; $("#dType").dispatchEvent(new Event('change')); $("#dAddBtn").textContent = "保存修改"; $("#dCancelBtn").classList.remove("hidden"); } else { const a = state.ach[id]; $("#aEditId").value = id; $("#aName").value = a.name; $("#aDesc").value = a.desc || ""; $("#aPlus").value = a.plus; $("#aAddBtn").textContent = "保存修改"; $("#aCancelBtn").classList.remove("hidden"); } window.scrollTo({ top: 0, behavior: 'smooth' }); }
-function openApply(id) { const t = state.daily[id]; if (state.frozen) return showToast("已冻结", "err"); if (t.type === 'limited' && Date.now() > t.deadline) return showToast("已超时", "err"); currentApply = { type: 'daily', id, name: t.name }; $("#subApplyDialog").showModal(); }
+function openApply(type, id) { 
+  if (state.frozen) return showToast("已冻结", "err"); 
+  if (type === 'daily') {
+    const t = state.daily[id]; 
+    if (t.type === 'limited' && Date.now() > t.deadline) return showToast("已超时", "err"); 
+    currentApply = { type: 'daily', id, name: t.name }; 
+  } else {
+    currentApply = { type: 'ach', id, name: state.ach[id].name };
+  }
+  $("#subApplyTitle").textContent = type === 'daily' ? "申请完成任务" : "申请达成成就";
+  $("#subApplyDialog").showModal(); 
+}
 async function review(type, id, status, reason = "") { const path = type === 'daily' ? getPath(`dailyTasks/${id}/submission`) : `global/achievements/${id}/submissions/${currentDate}`; await dbUpdate(path, { status, reason }); if (status === 'approved') await addScore(+(type === 'daily' ? state.daily[id].plus : state.ach[id].plus)); else if (status === 'failed') { await addScore(-(state.daily[id].minus)); await addPenalty(); } addLog(`审核${type === 'daily' ? '任务' : '成就'}`, state.daily[id]?.name || state.ach[id]?.name); showToast("操作成功"); }
 function applyFrozen() { $("#frozenBanner").classList.toggle("hidden", !state.frozen); if (isDom) { $("#freezeState").textContent = state.frozen ? "当前：已冻结" : "当前：未冻结"; $("#freezeBtn").textContent = state.frozen ? "☀ 解除冻结" : "❄ 冻结面板"; } else document.body.classList.toggle("is-frozen", state.frozen); renderDaily(); renderAch(); renderPosture(); }
 
@@ -662,9 +694,98 @@ function updateFocus() { const m = Math.floor(focus.remain / 60), s = focus.rema
 function endFocus(success) { clearInterval(focus.timer); focus.active = false; $("#focusRunning").classList.add("hidden"); if (success) $("#focusDone").classList.remove("hidden"); else $("#focusIdle").classList.remove("hidden"); }
 document.addEventListener("visibilitychange", () => { if (document.hidden && focus.active) { endFocus(false); alert("切屏了！重新开始"); } });
 
-async function startPosture() { const p = state.posture; if (!p) return; posture = { active: true, type: p.type, remain: p.duration * 60, img: null }; $("#postureTitle").textContent = `体态契约：${p.type}`; $("#postureResultWrap").classList.add("hidden"); $("#postureDialog").showModal(); const video = $("#postureVideo"), canvas = $("#postureCanvas"), ctx = canvas.getContext("2d"); try { posture.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } }); video.srcObject = posture.stream; if (!posture.model) { const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm"); posture.model = await PoseLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate: "GPU" }, runningMode: "VIDEO" }); } video.onloadeddata = () => { canvas.width = video.videoWidth; canvas.height = video.videoHeight; loopPosture(); posture.timer = setInterval(tickPosture, 1000); }; } catch (e) { showToast("摄像头开启失败", "err"); endPosture(false); } }
-function loopPosture() { if (!posture.active) return; const res = posture.model.detectForVideo(video, performance.now()); const ctx = $("#postureCanvas").getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); if (res.landmarks?.[0]) { const lm = res.landmarks[0]; ctx.strokeStyle = posture.isValid ? "#22c55e" : "#ef4444"; [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]].forEach(([i,j])=>{ctx.beginPath();ctx.moveTo(lm[i].x*canvas.width,lm[i].y*canvas.height);ctx.lineTo(lm[j].x*canvas.width,lm[j].y*canvas.height);ctx.stroke();}); const inBox = [lm[0],lm[11],lm[12],lm[23],lm[24],lm[25],lm[26],lm[27],lm[28]].every(p => p.visibility > 0.5 && p.x > 0.15 && p.x < 0.85 && p.y > 0.05 && p.y < 0.95); if (!inBox) { posture.isValid = false; $("#postureStatusText").textContent = "请全身入框"; } else { const sY=(lm[11].y+lm[12].y)/2, hY=(lm[23].y+lm[24].y)/2, kY=(lm[25].y+lm[26].y)/2, aY=(lm[27].y+lm[28].y)/2; let ok = false; if (posture.type === 'station') ok = sY < hY - 0.15 && hY < kY - 0.1; else if (posture.type === 'kneel') ok = sY < hY - 0.1 && Math.abs(kY - aY) < 0.15; else if (posture.type === 'prone') ok = Math.abs(sY - hY) < 0.2 && lm[0].y > sY; posture.isValid = ok; $("#postureStatusText").textContent = ok ? "姿势标准" : "姿势不标准"; } $("#postureBox").className = `posture-box-overlay ${posture.isValid ? 'valid' : 'invalid'}`; } else { posture.isValid = false; } posture.frame = requestAnimationFrame(loopPosture); }
-function tickPosture() { if (!posture.active) return; if (posture.isValid) { posture.remain--; $("#postureTimerDisplay").textContent = `${String(Math.floor(posture.remain/60)).padStart(2,'0')}:${String(posture.remain%60).padStart(2,'0')}`; if (posture.remain <= 3 && !posture.img) { const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight; c.getContext("2d").drawImage(video, 0, 0); posture.img = c.toDataURL("image/jpeg", 0.5); } if (posture.remain <= 0) endPosture(true); } }
+// 修复：摄像头变量作用域问题
+async function startPosture() { 
+  const p = state.posture; if (!p) return; 
+  posture = { active: true, type: p.type, remain: p.duration * 60, img: null }; 
+  $("#postureTitle").textContent = `体态契约：${p.type}`; 
+  $("#postureResultWrap").classList.add("hidden"); 
+  $("#postureDialog").showModal(); 
+  
+  const video = $("#postureVideo"), canvas = $("#postureCanvas"); 
+  
+  try { 
+    posture.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } }); 
+    video.srcObject = posture.stream; 
+    
+    if (!posture.model) { 
+      showToast("正在加载AI模型...", "ok");
+      const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm"); 
+      posture.model = await PoseLandmarker.createFromOptions(vision, { 
+        baseOptions: { 
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", 
+          delegate: "GPU" 
+        }, 
+        runningMode: "VIDEO" 
+      }); 
+    } 
+    
+    video.onloadeddata = () => { 
+      canvas.width = video.videoWidth; 
+      canvas.height = video.videoHeight; 
+      loopPosture(video, canvas); 
+      posture.timer = setInterval(() => tickPosture(video), 1000); 
+    }; 
+  } catch (e) { 
+    console.error("摄像头/模型错误:", e); 
+    let msg = "摄像头开启失败"; 
+    if (e.name === 'NotAllowedError') msg = "请允许使用摄像头权限"; 
+    else if (e.name === 'NotReadableError') msg = "摄像头被其他软件占用"; 
+    else if (e.message && (e.message.includes('fetch') || e.message.includes('WASM'))) msg = "AI模型加载失败，请检查网络/CDN"; 
+    showToast(msg, "err"); 
+    endPosture(false); 
+  } 
+}
+
+function loopPosture(video, canvas) { 
+  if (!posture.active) return; 
+  const res = posture.model.detectForVideo(video, performance.now()); 
+  const ctx = canvas.getContext("2d"); 
+  ctx.clearRect(0, 0, canvas.width, canvas.height); 
+  if (res.landmarks?.[0]) { 
+    const lm = res.landmarks[0]; 
+    ctx.strokeStyle = posture.isValid ? "#22c55e" : "#ef4444"; 
+    [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]].forEach(([i,j])=>{
+      ctx.beginPath();
+      ctx.moveTo(lm[i].x*canvas.width,lm[i].y*canvas.height);
+      ctx.lineTo(lm[j].x*canvas.width,lm[j].y*canvas.height);
+      ctx.stroke();
+    }); 
+    const inBox = [lm[0],lm[11],lm[12],lm[23],lm[24],lm[25],lm[26],lm[27],lm[28]].every(p => p.visibility > 0.5 && p.x > 0.15 && p.x < 0.85 && p.y > 0.05 && p.y < 0.95); 
+    if (!inBox) { 
+      posture.isValid = false; 
+      $("#postureStatusText").textContent = "请全身入框"; 
+    } else { 
+      const sY=(lm[11].y+lm[12].y)/2, hY=(lm[23].y+lm[24].y)/2, kY=(lm[25].y+lm[26].y)/2, aY=(lm[27].y+lm[28].y)/2; 
+      let ok = false; 
+      if (posture.type === 'station') ok = sY < hY - 0.15 && hY < kY - 0.1; 
+      else if (posture.type === 'kneel') ok = sY < hY - 0.1 && Math.abs(kY - aY) < 0.15; 
+      else if (posture.type === 'prone') ok = Math.abs(sY - hY) < 0.2 && lm[0].y > sY; 
+      posture.isValid = ok; 
+      $("#postureStatusText").textContent = ok ? "姿势标准" : "姿势不标准"; 
+    } 
+    $("#postureBox").className = `posture-box-overlay ${posture.isValid ? 'valid' : 'invalid'}`; 
+  } else { 
+    posture.isValid = false; 
+  } 
+  posture.frame = requestAnimationFrame(() => loopPosture(video, canvas)); 
+}
+
+function tickPosture(video) { 
+  if (!posture.active) return; 
+  if (posture.isValid) { 
+    posture.remain--; 
+    $("#postureTimerDisplay").textContent = `${String(Math.floor(posture.remain/60)).padStart(2,'0')}:${String(posture.remain%60).padStart(2,'0')}`; 
+    if (posture.remain <= 3 && !posture.img) { 
+      const c = document.createElement("canvas"); 
+      c.width = video.videoWidth; 
+      c.height = video.videoHeight; 
+      c.getContext("2d").drawImage(video, 0, 0); 
+      posture.img = c.toDataURL("image/jpeg", 0.5); 
+    } 
+    if (posture.remain <= 0) endPosture(true); 
+  } 
+}
 function endPosture(success) { clearInterval(posture.timer); cancelAnimationFrame(posture.frame); posture.stream?.getTracks().forEach(t => t.stop()); posture.active = false; if (success) $("#postureResultWrap").classList.remove("hidden"); else $("#postureDialog").close(); }
 
 // ================= 警告弹窗 =================
