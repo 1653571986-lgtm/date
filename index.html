@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- BUILD 2026-12-03-FIX8 : 倒计时框线冻结 / 手臂三档可见度+纵深+5帧投票 / 违规四级语气与文案池 -->
+<!-- BUILD 2026-12-03-FIX9 : B档框宽(0.45肩宽外扩) / 手臂只判出框 / 单通道提示+迟滞状态机 / 提示条固定版面 -->
 
 <html lang="zh-CN">
 <head>
@@ -389,7 +389,7 @@
   #poseOverlay[data-tone="3"] #poseMask{fill:rgba(120,10,10,.55)}
   #poseOverlay[data-tone="4"] .pose-frame path{stroke-width:3.4}
   #poseOverlay[data-tone="4"] #poseMask{fill:rgba(140,8,8,.62)}
-  #poseOverlay[data-tone="4"] .pose-video-wrap{animation:poseBadPulse .7s ease-in-out infinite}
+  #poseOverlay[data-tone="4"] .pose-video-wrap{animation:poseBadPulse 1.4s ease-in-out infinite}
   @keyframes poseBadPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.0)}50%{box-shadow:0 0 0 6px rgba(239,68,68,.55)}}
   .pose-count{font-size:clamp(52px,15vw,84px);font-weight:900;font-variant-numeric:tabular-nums;color:var(--accent);line-height:1}
   .pose-meta{font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
@@ -400,16 +400,18 @@
     max-width:520px;padding:16px 14px;border-radius:16px;z-index:5;
     font-size:clamp(24px,8.2vw,42px);font-weight:900;line-height:1.22;
     text-align:center;letter-spacing:.5px;color:#fff;
+    display:flex;align-items:center;justify-content:center;
+    min-height:2.7em;                 /* 固定两行高度：换长句换短句都不会跳 */
+    transition:opacity .25s ease,background-color .2s ease;
     background:rgba(239,68,68,.96);box-shadow:0 10px 34px rgba(239,68,68,.35);
-    animation:tipIn .18s ease-out;
   }
+  .pose-prompt.fade{opacity:0}
   .pose-prompt.aim{background:rgba(245,158,11,.96);box-shadow:0 10px 34px rgba(245,158,11,.32)}
   .pose-prompt.ok{background:rgba(34,197,94,.96);box-shadow:0 10px 34px rgba(34,197,94,.3)}
   /* 语气越重，字越大、边框越红、抖一下；第 4 档不再解释，只剩命令 */
-  .pose-prompt.tone3{background:rgba(220,38,38,.97);color:#fff;font-weight:900;letter-spacing:.06em;box-shadow:0 12px 40px rgba(220,38,38,.5);transform:scale(1.06)}
-  .pose-prompt.tone4{background:rgba(153,27,27,.98);color:#ffe4e6;font-weight:900;letter-spacing:.12em;box-shadow:0 14px 46px rgba(153,27,27,.6);transform:scale(1.1);animation:poseShake .5s ease-in-out infinite}
-  @keyframes poseShake{0%,100%{transform:translateX(0) scale(1.1)}25%{transform:translateX(-2px) scale(1.1)}75%{transform:translateX(2px) scale(1.1)}}
-  @keyframes tipIn{from{transform:scale(.94);opacity:.6}to{transform:scale(1);opacity:1}}
+  .pose-prompt.tone3{background:rgba(220,38,38,.97);color:#fff;font-weight:900;letter-spacing:.06em;box-shadow:0 12px 40px rgba(220,38,38,.5)}
+  .pose-prompt.tone4{background:rgba(153,27,27,.98);color:#ffe4e6;font-weight:900;letter-spacing:.12em;box-shadow:0 14px 46px rgba(153,27,27,.6);animation:poseShake .45s ease-in-out 1}
+  @keyframes poseShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
   .pose-bar{width:100%;max-width:460px;height:8px;border-radius:8px;background:#1f2330;overflow:hidden}
   .pose-bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:100%}
   .pose-photo{max-width:100%;max-height:220px;border-radius:10px;margin-top:8px;border:1px solid var(--border)}
@@ -2475,8 +2477,8 @@ const ARM_PTS = [13, 14, 15, 16];            // 肘、腕：看见就必须在�
 
 /* ---------- 人形轮廓：比身体略宽一圈，小幅晃动不报，大幅动作必出框 ----------
    轮廓点由锁定帧的肩/髋/膝/鼻算出，归一化坐标 0~1（和 SVG viewBox 0 0 100 100 对应）。 */
-const OUTLINE_W = 1.58;      // 整体放宽系数：把衣服的厚度也算进来，明显比身体宽一圈
-const EDGE_TOL = 0.095;      // 贴边容差，吸收关键点抖动、呼吸起伏和小幅挪步
+const OUTLINE_W = 1.45;      // B 档：肩线框边比肩点外扩 0.45 个肩宽，衣服厚度已含在内
+const EDGE_TOL = 0.068;      // 贴边容差≈0.26 个肩宽，抖动/呼吸/换重心都不算违规
 const AIM_PREPARE_MS = 5000; // 准备倒计时：至少 5 秒
 const AIM_FRAMES = 8;        // 倒计时结束后还需要累计的有效帧
 const SHRINK_LIMIT = 0.62;   // 人后退到肩宽只剩六成多才算"走远了"
@@ -2493,16 +2495,16 @@ function buildPoseOutline(pose, st) {
   if (!(sw > 0.02)) return null;
 
   const W = OUTLINE_W;
-  const M  = sw * 0.10;                                            // 统一的衣服余量
-  const headY  = (ok(0) ? st[0].y : shY - sw * 0.62) - sw * 0.46;   // 头顶上方留足
+  const M  = sw * 0.05;                                            // 统一的衣服余量（B 档）
+  const headY  = (ok(0) ? st[0].y : shY - sw * 0.62) - sw * 0.40;   // 头顶上方留足
   const headHW = sw * 0.30 * W + M * 0.6;
   const neckHW = sw * 0.30 * W + M;
   const shHW   = sw * 0.62 * W + M;
   const elbowY = shY + (hpY - shY) * 0.55;
   const elbHW  = sw * 0.58 * W + M;
-  const hipHW  = sw * 0.52 * W + M;
+  const hipHW  = sw * 0.55 * W + M;
   const knHW   = sw * 0.48 * W + M;   // 膝盖这段放宽，腿自然张开一点不算出框
-  const kneeY  = (st[25].y + st[26].y) / 2 + sw * (pose === "kneel" ? 0.18 : 0.12);
+  const kneeY  = (st[25].y + st[26].y) / 2 + sw * (pose === "kneel" ? 0.16 : 0.10);
   const crotchY = hpY + (kneeY - hpY) * 0.22;   // 裆部凹口做浅，免得稍微曲膝就掉进凹口
 
   const pts = [
@@ -2902,9 +2904,49 @@ function tip(level, msg, tone) {
 function hideTip() {
   const el = $("#posePrompt");
   if (!el) return;
+  if (!el.dataset.msg) return;
+  if (poseRun) poseRun.tipAt = performance.now();
   el.dataset.msg = "";
-  el.className = "pose-prompt hidden";
   el.textContent = "";
+  el.className = "pose-prompt fade";   // 淡出，不硬切，避免一黑一亮
+}
+
+/* ---------- 唯一的说话通道：同一时刻只有一句，且有最短驻留 ----------
+   规则：状态没变就绝不改字；状态变了也要让当前这句待满 dwell 才换；
+        只有更高优先级（违规 3 > 距离/丢失 2 > 合格 1 > 倒计时 0）能抢断，
+        抢断本身还有 900ms 硬下限，防止一秒换五句。 */
+const SAY_FLOOR = 900;                 // 任何抢断都不能比这更快
+function say(opts) {
+  if (!poseRun || poseRun.ended) return;
+  const now = performance.now();
+  const prio = opts.prio === undefined ? 1 : opts.prio;
+  const dwell = opts.dwell === undefined ? 2200 : opts.dwell;
+  const gap = opts.gap === undefined ? 1e9 : opts.gap;
+  const same = opts.key === poseRun.sayKey;
+
+  if (!same) {
+    if (now < poseRun.tipUntil) {
+      if (prio <= (poseRun.sayPrio || 0)) return;   // 同级或更低：不抢
+      if (now - (poseRun.sayAt || 0) < SAY_FLOOR) return;
+    }
+    poseRun.sayKey = opts.key;
+    poseRun.sayPrio = prio;
+    poseRun.sayAt = now;
+    poseRun.tipUntil = now + dwell;
+    poseRun.tipMsg = opts.pick();
+    tip(opts.level, poseRun.tipMsg, opts.tone);
+    return;
+  }
+  // 同一状态：只有过了换句间隔才换词，否则一个字都不动
+  if (now - (poseRun.sayAt || 0) >= gap) {
+    const next = opts.pick();
+    poseRun.sayAt = now;
+    poseRun.tipUntil = now + dwell;
+    if (next !== poseRun.tipMsg) {
+      poseRun.tipMsg = next;
+      tip(opts.level, next, opts.tone);
+    }
+  }
 }
 
 function fmtClock(sec) {
@@ -3226,6 +3268,8 @@ async function startPoseSession(id) {
     last: performance.now(), lastDet: 0, violations: 0, badSince: 0, noPersonSince: 0,
     seen: false, inFrame: true, sat: 0, fr: null, judge: null,
     sm: null, phase: "aim", buf: [], aimStart: 0, tipState: "", okAt: 0,
+    vState: "ok", vSince: 0,
+    sayKey: "", sayPrio: 0, sayAt: 0, tipUntil: 0, tipMsg: "", tipAt: 0,
     counted: false, captured: false, ended: false
   };
 
@@ -3381,6 +3425,7 @@ async function startPoseSession(id) {
                   poseRun.tipState = "recover";
                   poseRun.okAt = now;
                   renderPoseFrame(cand, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
+                  $("#poseFrameLabel").classList.add("hidden");   // 锁定后收起，画面只留框线
                   $("#poseStatus").classList.add("hidden");
                   tip("ok", "位置锁定，开始");
                 }
@@ -3417,35 +3462,49 @@ async function startPoseSession(id) {
       }
     }
 
-    // 连续 3 帧才认定，单帧抖动不算；距离远/近只提醒，不记违规
+    // 状态机：迟滞进出 + 最短驻留。进 bad 要连续 4 帧（sat 到 4），
+    // 出来要连续好转（sat 掉到 -1）且已经待满 1.2 秒，中间怎么抖都不翻脸。
     const jv = poseRun.phase === "run" ? poseRun.judge : null;
-    const steady = usable && poseRun.seen && poseRun.phase === "run" && poseRun.sat >= 3;
-    const bad = !!(steady && jv && !jv.ok && jv.level !== "aim");
-    const offDist = !!(steady && jv && !jv.ok && jv.level === "aim");
-    const vLv = bad ? violLevel(poseRun) : 0;
-    $("#poseFrame").classList.toggle("bad", bad);
-    $("#poseFrameLabel").classList.toggle("bad", bad);
-    $("#poseOverlay").dataset.tone = bad ? String(Math.min(4, vLv)) : "";
-    if (bad) startViolTone(vLv); else stopViolTone();
+    const runNow = usable && poseRun.seen && poseRun.phase === "run";
+    const wantBad = !!(runNow && jv && !jv.ok && jv.level !== "aim");
+    const wantDist = !!(runNow && jv && !jv.ok && jv.level === "aim");
+    if (!poseRun.vState) poseRun.vState = "ok";
+    if (runNow) {
+      if (poseRun.vState !== "bad") {
+        if (wantBad && poseRun.sat >= 4) { poseRun.vState = "bad"; poseRun.vSince = now; poseRun.badSince = poseRun.badSince || now; }
+        else if (wantDist && poseRun.sat >= 3 && poseRun.vState !== "dist") { poseRun.vState = "dist"; poseRun.vSince = now; }
+        else if (!wantBad && !wantDist && poseRun.sat <= -1 && poseRun.vState !== "ok") { poseRun.vState = "ok"; poseRun.vSince = now; poseRun.badSince = 0; poseRun.counted = false; }
+      } else if (now - poseRun.vSince > 1200 && poseRun.sat <= -1 && !wantBad) {
+        poseRun.vState = wantDist ? "dist" : "ok";
+        poseRun.vSince = now;
+        if (poseRun.vState !== "bad") { poseRun.badSince = 0; poseRun.counted = false; }
+      }
+    }
+
+    const vs = runNow ? poseRun.vState : (usable && !poseRun.seen ? "lost" : poseRun.vState);
+    const vLv = vs === "bad" ? violLevel(poseRun) : 0;
+    $("#poseFrame").classList.toggle("bad", vs === "bad");
+    $("#poseFrameLabel").classList.toggle("bad", vs === "bad");
+    $("#poseOverlay").dataset.tone = vs === "bad" ? String(Math.min(4, vLv)) : "";
+    if (vs === "bad") startViolTone(vLv); else stopViolTone();
 
     if (usable) {
       if (!poseRun.seen) {
         if (!poseRun.noPersonSince) poseRun.noPersonSince = now;
-        if (now - poseRun.noPersonSince > 3000) { tip("aim", pickFrom("g:noperson", LINES.noperson)); poseRun.tipState = "aim"; }
+        if (now - poseRun.noPersonSince > 3000) {
+          say({ key: "lost", level: "aim", prio: 2, dwell: 3200, gap: 5000,
+                pick: () => pickFrom("g:noperson", LINES.noperson) });
+        }
       } else if (poseRun.phase === "aim") {
         poseRun.noPersonSince = 0;
-      } else if (bad) {
+      } else if (vs === "bad") {
         poseRun.noPersonSince = 0;
         poseRun.okStreak = 0;
         const j = poseRun.judge || {};
         const lv = violLevel(poseRun);
-        const stamp = `${j.key || "out"}:${j.part || ""}`;
-        // 越重说得越快；同一句话也不会一直挂着
-        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > violGap(lv)) {
-          poseRun.msgKey = stamp;
-          poseRun.msgAt = now;
-          tip("bad", badLine(j, poseRun), lv >= 3 ? lv : 0);
-        }
+        say({ key: "bad", level: "bad", tone: lv >= 3 ? lv : 0, prio: 3,
+              dwell: lv >= 3 ? 1400 : 2200, gap: violGap(lv),
+              pick: () => badLine(j, poseRun) });
         poseRun.tipState = "bad";
         if (!poseRun.badSince) poseRun.badSince = now;
         // 持续满 1 秒才记一次违规，避免抖动狂记
@@ -3454,34 +3513,21 @@ async function startPoseSession(id) {
           poseRun.violations++;
           updatePoseUI();
         }
-      } else if (offDist) {
-        // 站远了、贴太近、手看不清：提醒你回位置，但不扣分、不计违规，计时先停
+      } else if (vs === "dist") {
+        // 站远了、贴太近：提醒回位置，不扣分、不计违规，计时先停
         poseRun.noPersonSince = 0;
         poseRun.okStreak = 0;
         if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
-        const stamp = `d:${jv.key}`;
-        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > 3000) {
-          poseRun.msgKey = stamp;
-          poseRun.msgAt = now;
-          tip("aim", badLine(jv, poseRun));
-        }
+        say({ key: "dist", level: "aim", prio: 2, dwell: 2000, gap: 3200,
+              pick: () => badLine(jv || {}, poseRun) });
         poseRun.tipState = "bad";
       } else {
         poseRun.noPersonSince = 0;
         if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
-        poseRun.msgKey = "";
         poseRun.okStreak = (poseRun.okStreak || 0) + dt;
-        if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", okLine(poseRun)); }
-        else if (now - poseRun.okAt > 1800) hideTip();
-        // 合格时也时不时搭句话，5~20 秒随机一句，让人知道有人在看着
-        if (!poseRun.okSay) { poseRun.okSay = now; poseRun.okGap = okGapMs(); }
-        if (now - poseRun.okSay > poseRun.okGap && now - poseRun.okAt > 2600) {
-          poseRun.okSay = now;
-          poseRun.okGap = okGapMs();
-          tip("ok", okLine(poseRun));
-          poseRun.tipState = "recover";
-          poseRun.okAt = now;
-        }
+        say({ key: "ok", level: "ok", prio: 1, dwell: 2600, gap: okGapMs(),
+              pick: () => okLine(poseRun) });
+        if (now - (poseRun.sayAt || 0) > 3200 && (now - (poseRun.tipAt || 0) > 3200)) hideTip();
         // 姿势合格才走表
         poseRun.remain = Math.max(0, poseRun.remain - dt);
         updatePoseUI();
