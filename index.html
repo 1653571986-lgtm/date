@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- BUILD 2026-12-02-FIX4 : 姿态模型改为 lite 优先并按真实顺序加载 + 后台预加载 + 分阶段状态 -->
+<!-- BUILD 2026-12-03-FIX5 : 姿态改人形轮廓判定 + 5 秒准备倒计时 + 违规持续警示音 + 我需要重来 -->
 
 <html lang="zh-CN">
 <head>
@@ -1061,7 +1061,7 @@
     <video id="poseVideo" playsinline muted autoplay></video>
     <svg id="poseFrame" class="pose-frame hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
       <path id="poseMask" fill="rgba(2,4,8,.55)" fill-rule="evenodd" d="M0 0H100V100H0Z"></path>
-      <rect id="poseRect" fill="none" stroke="rgba(255,214,102,.95)" stroke-width="3" stroke-dasharray="9 6" vector-effect="non-scaling-stroke"></rect>
+      <path id="poseRect" fill="none" stroke="rgba(255,214,102,.95)" stroke-width="3" stroke-dasharray="9 6" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
     </svg>
     <div id="poseFrameLabel" class="pose-frame-label hidden"></div>
   </div>
@@ -1071,7 +1071,10 @@
     <span>超出范围 <b id="poseViolations">0</b> 次</span>
     <span>当前可得 <b id="poseReward">0</b> 分</span>
   </div>
-  <button class="btn red" id="poseStopBtn">立即停止（不扣分）</button>
+  <div style="display:flex;gap:10px;width:100%;max-width:420px">
+    <button class="btn ghost" id="poseResetBtn" style="flex:1">我需要重来</button>
+    <button class="btn red" id="poseStopBtn" style="flex:1">立即停止（不扣分）</button>
+  </div>
 </div>
 
 <!-- Toast -->
@@ -2445,17 +2448,13 @@ const POSE_LABEL = { kneel: "跪姿", stand: "站姿" };
    框宽 = 躯干宽 ×1.3；上沿在脖子，下沿站姿到膝盖、跪姿到脚背。
    为什么不让框跟着人走：一跟，人站起来框跟着上移，就抓不到起身了。 */
 const POSE_FRAME = {
-  stand: { label: "站姿 · 脖子到膝盖", botTo: "knee" },
-  kneel: { label: "跪姿 · 脖子到脚背", botTo: "ankle" }
+  stand: { label: "站姿轮廓 · 头到膝盖" },
+  kneel: { label: "跪姿轮廓 · 头到膝盖" }
 };
-const HALF_W = 0.85;        // 框半宽 = 肩宽 × 0.85 → 总宽 ≈ 1.7 倍肩宽
-const EDGE_TOL = 0.05;      // 贴边 5% 内不算出框，防关键点抖动误停
-const SHRINK_LIMIT = 0.78;  // 肩宽小于锁定时的 78% 算退远（阈值放宽，容忍前后晃动）
-const AIM_FRAMES = 8;       // 对准阶段累计的有效帧数（每帧 120ms，约 1 秒）
 
 /* 点位的中文名，按人自己的左右说，不按画面 */
 const PT_NAME = {
-  11: "左肩", 12: "右肩", 23: "左髋", 24: "右髋",
+  0: "头", 11: "左肩", 12: "右肩", 23: "左髋", 24: "右髋",
   25: "左膝", 26: "右膝", 27: "左脚", 28: "右脚",
   13: "左肘", 14: "右肘", 15: "左手", 16: "右手"
 };
@@ -2463,10 +2462,168 @@ const MUST_PTS = [11, 12, 23, 24, 25, 26];   // 肩、髋、膝：必须看见�
 const KNEE_PTS = [25, 26];
 const ARM_PTS = [13, 14, 15, 16];            // 肘、腕：看见就必须在框内，看不见视为背在身后
 
-/* 点是否在取景框内（坐标均为画面占比 0~1） */
-function rectHit(fr, x, y) {
-  return x >= fr.cx - fr.half - EDGE_TOL && x <= fr.cx + fr.half + EDGE_TOL
-      && y >= fr.top - EDGE_TOL && y <= fr.bot + EDGE_TOL;
+/* ---------- 人形轮廓：比身体略宽一圈，小幅晃动不报，大幅动作必出框 ----------
+   轮廓点由锁定帧的肩/髋/膝/鼻算出，归一化坐标 0~1（和 SVG viewBox 0 0 100 100 对应）。 */
+const OUTLINE_W = 1.16;      // 整体放宽系数：轮廓比真实身体宽 16%
+const EDGE_TOL = 0.022;      // 贴边容差，吸收关键点抖动
+const AIM_PREPARE_MS = 5000; // 准备倒计时：至少 5 秒
+const AIM_FRAMES = 8;        // 倒计时结束后还需要累计的有效帧
+const SHRINK_LIMIT = 0.78;
+
+function buildPoseOutline(pose, st) {
+  const ok = (i) => st[i] && (st[i].visibility === undefined || st[i].visibility > 0.35);
+  if (![11, 12, 23, 24, 25, 26].every(ok)) return null;
+
+  const shY = (st[11].y + st[12].y) / 2;
+  const cx  = (st[11].x + st[12].x) / 2;
+  const hpY = (st[23].y + st[24].y) / 2;
+  const sw  = Math.abs(st[11].x - st[12].x);
+  if (!(sw > 0.02)) return null;
+
+  const W = OUTLINE_W;
+  const headY  = (ok(0) ? st[0].y : shY - sw * 0.62) - sw * 0.36;   // 头顶
+  const headHW = sw * 0.30 * W;
+  const neckHW = sw * 0.25 * W;
+  const shHW   = sw * 0.60 * W;
+  const elbowY = shY + (hpY - shY) * 0.55;
+  const elbHW  = sw * 0.56 * W;
+  const hipHW  = sw * 0.50 * W;
+  const knHW   = sw * 0.36 * W;
+  const kneeY  = (st[25].y + st[26].y) / 2 + sw * (pose === "kneel" ? 0.20 : 0.14);
+  const crotchY = hpY + (kneeY - hpY) * 0.45;
+
+  const pts = [
+    [cx - headHW * 0.55, headY + sw * 0.07],
+    [cx, headY],
+    [cx + headHW * 0.55, headY + sw * 0.07],
+    [cx + headHW, headY + sw * 0.28],
+    [cx + neckHW, shY - sw * 0.10],
+    [cx + shHW,   shY + sw * 0.04],
+    [cx + elbHW,  elbowY],
+    [cx + hipHW,  hpY],
+    [cx + knHW,   kneeY],
+    [cx + sw * 0.06, kneeY],
+    [cx, crotchY],
+    [cx - sw * 0.06, kneeY],
+    [cx - knHW,   kneeY],
+    [cx - hipHW,  hpY],
+    [cx - elbHW,  elbowY],
+    [cx - shHW,   shY + sw * 0.04],
+    [cx - neckHW, shY - sw * 0.10],
+    [cx - headHW, headY + sw * 0.28]
+  ];
+
+  return { pts, cx, top: headY, bot: kneeY, sw, pose };
+}
+
+/* 用若干帧的中位点算轮廓，锁定后不再变 */
+function buildOutlineFromSamples(pose, samples) {
+  if (!samples || !samples.length) return null;
+  const med = (arr) => { const v = arr.slice().sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  const merged = [];
+  for (let i = 0; i < 33; i++) {
+    const set = samples.map((s) => s[i]).filter((q) => q && isFinite(q.x) && isFinite(q.y));
+    if (!set.length) { merged.push(null); continue; }
+    merged.push({
+      x: med(set.map((q) => q.x)),
+      y: med(set.map((q) => q.y)),
+      visibility: med(set.map((q) => (q.visibility === undefined ? 1 : q.visibility)))
+    });
+  }
+  return buildPoseOutline(pose, merged);
+}
+
+function outlinePathD(pts, scale = 100) {
+  return "M" + pts.map((p) => `${(p[0] * scale).toFixed(1)},${(p[1] * scale).toFixed(1)}`).join(" L") + " Z";
+}
+
+/* 点在多边形内（射线法） */
+function pointInPoly(pts, x, y) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+/* 点到多边形边界的最近距离（归一化空间） */
+function distToPoly(pts, x, y) {
+  let best = Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const ax = pts[j][0], ay = pts[j][1], bx = pts[i][0], by = pts[i][1];
+    const dx = bx - ax, dy = by - ay;
+    const L2 = dx * dx + dy * dy || 1e-9;
+    let t = ((x - ax) * dx + (y - ay) * dy) / L2;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx, py = ay + t * dy;
+    const d = Math.hypot(x - px, y - py);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+function polyHit(ol, x, y) {
+  if (!ol || !ol.pts) return true;
+  return pointInPoly(ol.pts, x, y) || distToPoly(ol.pts, x, y) <= EDGE_TOL;
+}
+
+/* ---------- 判定：该在轮廓里的部位是否都在轮廓里 ---------- */
+function judgeFrame(pose, st, ol) {
+  if (!ol || !ol.pts) return { ok: true };
+
+  // ① 距离：肩宽相对锁定值变化过大
+  const swNow = st[11] && st[12] ? Math.abs(st[11].x - st[12].x) : 0;
+  if (ol.sw > 0.01 && st[11] && st[12] && st[11].visibility > 0.5 && st[12].visibility > 0.5) {
+    if (swNow < ol.sw * SHRINK_LIMIT) return { ok: false, level: "aim", msg: "离太远了，靠近一点" };
+    if (swNow > ol.sw * 1.28) return { ok: false, level: "aim", msg: "离太近了，往后退" };
+  }
+
+  // ② 头、肩、髋、膝：必须看见且在轮廓内
+  for (const i of [0, 11, 12, 23, 24, 25, 26]) {
+    const p = st[i];
+    if (!p || (p.visibility !== undefined && p.visibility < 0.5)) {
+      if (i === 0) continue;      // 低头看不见鼻尖不算错
+      return { ok: false, level: "aim", msg: `看不见你的${PT_NAME[i]}` };
+    }
+    if (!polyHit(ol, p.x, p.y)) {
+      return { ok: false, level: "bad", msg: i === 0 ? "头出框了，站直" : `${PT_NAME[i]}出框了，收回来` };
+    }
+  }
+
+  // ③ 肘、腕：看得见就必须在轮廓内；看不见＝背在身后，算合格
+  for (const i of ARM_PTS) {
+    const p = st[i];
+    if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
+    if (!polyHit(ol, p.x, p.y)) return { ok: false, level: "bad", msg: "手臂出框了，手背到身后" };
+  }
+
+  return { ok: true };
+}
+
+/* ---------- 违规音效：持续违规就持续响，回到框里立刻停 ---------- */
+let violToneTimer = null;
+function violBeep() {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "square";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.18);
+  } catch (e) {}
+}
+function startViolTone() {
+  if (violToneTimer) return;
+  violBeep();
+  violToneTimer = setInterval(violBeep, 650);
+}
+function stopViolTone() {
+  if (violToneTimer) { clearInterval(violToneTimer); violToneTimer = null; }
 }
 
 /* 视频 cover 铺满元素时的换算参数 */
@@ -2477,25 +2634,40 @@ function stageMap(v) {
     cw: v.clientWidth, ch: v.clientHeight, vw: v.videoWidth, vh: v.videoHeight };
 }
 
-function renderPoseFrame(fr, label) {
+function renderPoseFrame(ol, label, opts) {
   const el = $("#poseFrame"), lbl = $("#poseFrameLabel");
-  if (!el || !fr) return;
-  const x1 = (fr.cx - fr.half) * 100, x2 = (fr.cx + fr.half) * 100;
-  const y1 = fr.top * 100, y2 = fr.bot * 100;
+  if (!el || !ol) return;
+  const d = outlinePathD(ol.pts, 100);
   const r = $("#poseRect");
-  if (r) { r.setAttribute("x", x1); r.setAttribute("y", y1); r.setAttribute("width", x2 - x1); r.setAttribute("height", y2 - y1); }
+  if (r) r.setAttribute("d", d);
   const m = $("#poseMask");
-  if (m) m.setAttribute("d", `M0 0H100V100H0Z M${x1.toFixed(1)},${y1.toFixed(1)} H${x2.toFixed(1)} V${y2.toFixed(1)} H${x1.toFixed(1)} Z`);
+  if (m) m.setAttribute("d", `M0 0H100V100H0Z ${d}`);
   el.classList.remove("bad", "hidden");
   if (lbl) {
-    lbl.style.left = `${fr.cx * 100}%`; lbl.style.transform = "translateX(-50%)";
-    lbl.style.top = `calc(${y2}% + 6px)`;   // 放框底，别挡住脸
+    lbl.style.left = `${ol.cx * 100}%`;
+    lbl.style.transform = "translateX(-50%)";
+    lbl.style.top = `calc(${Math.min(97, ol.bot * 100)}% + 6px)`;
     lbl.textContent = label || "";
     lbl.classList.remove("bad", "hidden");
   }
 }
 
 /* 超大提示条：level = bad(红) / aim(黄) / ok(绿) */
+/* 准备倒计时单独跑一条 120ms 的定时器：推理偶尔卡一帧，秒数也不会僵住 */
+function stopAimTicker() {
+  if (poseRun && poseRun.timer) { clearInterval(poseRun.timer); poseRun.timer = null; }
+}
+function startAimTicker() {
+  if (!poseRun) return;
+  stopAimTicker();
+  poseRun.timer = setInterval(() => {
+    if (!poseRun || poseRun.ended || poseRun.phase !== "aim" || !poseRun.prepareAt) return;
+    const left = AIM_PREPARE_MS - (performance.now() - poseRun.prepareAt);
+    if (left > 0) tip("aim", `站好别动 · ${Math.ceil(left / 1000)}`);
+    else tip("aim", "保持住，正在锁定");
+  }, 120);
+}
+
 function tip(level, msg) {
   const el = $("#posePrompt");
   if (!el) return;
@@ -2610,7 +2782,6 @@ function renderPostures() {
   hydrateImages(list);
 }
 
-/* 关键点平滑：新值占 a，旧值占 1-a，压住逐帧抖动 */
 function smoothLM(prev, cur, a) {
   if (!prev || prev.length !== cur.length) return cur.map((p) => (p ? { x: p.x, y: p.y, z: p.z || 0, visibility: p.visibility } : null));
   return cur.map((p, i) => {
@@ -2637,61 +2808,6 @@ function toStage(lm, m) {
 
 /* ---------- 判定：只看"该在框里的部位在不在框里" ----------
    不再算关节角，也不再有"看不清就放过"—— 看不见就是不能确认，就是不合格。 */
-function judgeFrame(pose, st, fr) {
-  // ① 先看距离：人挪近了会顺带把部位带出框，先说"太近"比报部位更准
-  const swNow = Math.abs(st[11].x - st[12].x);
-  if (fr.sw > 0.01 && st[11] && st[12] && st[11].visibility > 0.5 && st[12].visibility > 0.5) {
-    if (swNow < fr.sw * SHRINK_LIMIT) return { ok: false, level: "aim", msg: "离太远了，靠近一点" };
-    if (swNow > fr.sw * 1.28) return { ok: false, level: "aim", msg: "离太近了，往后退" };
-  }
-
-  // ② 肩、髋、膝：必须看见，且在框内
-  for (const i of MUST_PTS) {
-    const p = st[i];
-    if (!p || (p.visibility !== undefined && p.visibility < 0.55)) {
-      return { ok: false, level: "aim", msg: `看不见你的${PT_NAME[i]}` };
-    }
-    if (!rectHit(fr, p.x, p.y)) {
-      return { ok: false, level: "bad", msg: `${PT_NAME[i]}出框了，收回来` };
-    }
-  }
-
-  // ③ 肘和手：看得见就必须在框内；看不见＝背在身后，算合格
-  for (const i of ARM_PTS) {
-    const p = st[i];
-    if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
-    if (!rectHit(fr, p.x, p.y)) return { ok: false, level: "bad", msg: "手臂超出框了，收回身体两侧" };
-  }
-
-  return { ok: true };
-}
-
-/* 用对准阶段采集的若干帧算出框，之后固定不动 */
-function buildFrame(pose, samples) {
-  const med = (arr) => { const v = arr.slice().sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
-  const sx = med(samples.map((s) => (s[11].x + s[12].x) / 2));
-  const hx = med(samples.map((s) => (s[23].x + s[24].x) / 2));
-  const sy = med(samples.map((s) => (s[11].y + s[12].y) / 2));
-  const ky = med(samples.map((s) => (s[25].y + s[26].y) / 2));
-  const sw = med(samples.map((s) => Math.abs(s[11].x - s[12].x)));
-
-  let bot = ky;
-  if (pose === "kneel") {
-    const ankles = samples.filter((s) => s[27] && s[28] && s[27].visibility > 0.5 && s[28].visibility > 0.5);
-    bot = ankles.length >= 4 ? med(ankles.map((s) => (s[27].y + s[28].y) / 2)) + sw * 0.20 : ky + sw * 1.00;
-  } else {
-    bot = ky + sw * 0.35;
-  }
-
-  return {
-    cx: (sx + hx) / 2,
-    top: Math.max(0.02, sy - sw * 0.30),   // 上沿到下巴，留出脖子和耸肩的余量
-    bot: Math.min(0.97, bot),              // 不许顶出画面底
-    half: Math.max(0.05, sw * HALF_W),
-    span0: ky - sy,               // 锁定时肩到膝的投影高度，用来防退远
-    sw
-  };
-}
 
 /* 识别资源：国内优先走 jsDelivr 的 gcore / fastly 节点，再回落本站与官方源 */
 const POSE_GH  = "https://gcore.jsdelivr.net/gh/1653571986-lgtm/date@main";
@@ -2810,6 +2926,15 @@ async function ensurePoseLandmarker() {
           });
           setPoseStatus("ok");
           poseLastError = "";
+          // 第一次推理要编译一大票 GPU shader，能卡 1~3 秒；在这里先拿一张灰图烤一遍，
+          // 等 SUB 真点开始时第一帧就是热的，不用在 5 秒倒计时里干等。
+          try {
+            const warm = document.createElement("canvas");
+            warm.width = 256; warm.height = 256;
+            const g = warm.getContext("2d");
+            g.fillStyle = "#8a8a8a"; g.fillRect(0, 0, 256, 256);
+            poseTracker.detectForVideo(warm, performance.now());
+          } catch (e) { console.warn("预热推理失败（不影响使用）", e); }
           return poseTracker;
         } catch (e) {
           lastErr = e;
@@ -2883,6 +3008,7 @@ async function startPoseSession(id) {
   };
 
   $("#poseOverlay").classList.remove("hidden");
+  try { getAudioCtx(); } catch (e) {}   // 用户点击触发的解锁，违规音才出得来
   $("#poseTitle").textContent = `${POSE_LABEL[t.pose] || "姿态"} · 保持 ${t.minutes} 分钟`;
   $("#posePrompt").classList.add("hidden");
   $("#poseFrame").classList.add("hidden");   // 框要等对准锁定后才画
@@ -2955,39 +3081,63 @@ async function startPoseSession(id) {
 
           const st = toStage(lm, stageMap(video));
 
-          // ---------- 阶段一：对准，量出框，之后框就锁死 ----------
+          // ---------- 阶段一：5 秒准备 + 实时轮廓预览 + 锁定 ----------
           if (poseRun.phase === "aim") {
             if (!poseRun.aimStart) poseRun.aimStart = now;
             const ready = MUST_PTS.every((i) => st[i] && (st[i].visibility === undefined || st[i].visibility >= 0.55));
+
+            // 站好了就跟着人画虚线轮廓，SUB 能自己看到有没有对上
+            const preview = ready ? buildPoseOutline(poseRun.task.pose, st) : null;
+            if (preview) renderPoseFrame(preview, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
+
             if (!ready) {
-              poseRun.buf.length = 0;
-              tip("aim", "退后一点，膝盖以上要全在画面里");
+              poseRun.missed = (poseRun.missed || 0) + 1;
+              // 偶尔一帧抖掉不算人走了，连续 3 帧才作废，免得倒计时被反复重置
+              if (poseRun.missed >= 3) {
+                poseRun.buf.length = 0;
+                poseRun.prepareAt = 0;
+                stopAimTicker();
+                tip("aim", "退后一点，膝盖以上要全在画面里");
+              } else if (poseRun.prepareAt) {
+                tip("aim", "别动，正在确认");
+              }
               poseRun.tipState = "aim";
             } else {
+              poseRun.missed = 0;
+              if (!poseRun.prepareAt) { poseRun.prepareAt = now; startAimTicker(); }
               poseRun.buf.push(st.map((q) => (q ? { x: q.x, y: q.y, visibility: q.visibility } : null)));
-              if (poseRun.buf.length > 24) poseRun.buf.shift();
-              const forced = now - poseRun.aimStart > 45000;
-              const tryLock = poseRun.buf.length >= AIM_FRAMES || (forced && poseRun.buf.length >= 6);
-              const cand = tryLock ? buildFrame(poseRun.task.pose, poseRun.buf.slice(-Math.max(6, Math.min(AIM_FRAMES, poseRun.buf.length)))) : null;
-              if (cand && (cand.bot - cand.top > 0.93 || cand.half * 2 > 0.95)) {
-                // 框比画面还大 = 人贴太近，退到能装下再说
-                poseRun.buf.length = 0;
-                tip("aim", "往后退，整个人要装进画面");
+              if (poseRun.buf.length > 40) poseRun.buf.shift();
+
+              const leftMs = AIM_PREPARE_MS - (now - poseRun.prepareAt);
+              const leftSec = Math.ceil(Math.max(0, leftMs) / 1000);
+
+              if (leftMs > 0) {
+                tip("aim", `站好别动 · ${leftSec}`);   // 平时由 ticker 刷，这里兜底
                 poseRun.tipState = "aim";
-              } else if (cand) {
-                const n = Math.max(6, Math.min(AIM_FRAMES, poseRun.buf.length));
-                poseRun.fr = cand;
-                poseRun.phase = "run";
-                poseRun.sat = 0;
-                poseRun.tipState = "recover";
-                poseRun.okAt = now;
-                renderPoseFrame(poseRun.fr, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
-                $("#poseStatus").classList.add("hidden");   // 跑起来就不用再挂着状态条
-                tip("ok", "位置锁定，开始");
+              } else if (poseRun.buf.length < Math.min(AIM_FRAMES, 4)) {
+                tip("aim", "保持住，正在锁定");
+                poseRun.tipState = "aim";
               } else {
-                const left = Math.max(1, Math.ceil((AIM_FRAMES - poseRun.buf.length) / 8));
-                tip("aim", `保持不动，正在锁定 ${left}`);
-                poseRun.tipState = "aim";
+                const cand = buildOutlineFromSamples(poseRun.task.pose, poseRun.buf.slice(-Math.max(AIM_FRAMES, 10)));
+                if (!cand) {
+                  tip("aim", "再站正一点");
+                  poseRun.tipState = "aim";
+                } else if (cand.bot - cand.top > 0.95) {
+                  poseRun.buf.length = 0;
+                  poseRun.prepareAt = 0;
+                  tip("aim", "往后退，整个人要装进画面");
+                  poseRun.tipState = "aim";
+                } else {
+                  stopAimTicker();
+                  poseRun.fr = cand;
+                  poseRun.phase = "run";
+                  poseRun.sat = 0;
+                  poseRun.tipState = "recover";
+                  poseRun.okAt = now;
+                  renderPoseFrame(cand, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
+                  $("#poseStatus").classList.add("hidden");
+                  tip("ok", "位置锁定，开始");
+                }
               }
             }
             poseRun.seen = true;
@@ -3014,6 +3164,7 @@ async function startPoseSession(id) {
     const bad = usable && poseRun.seen && poseRun.phase === "run" && poseRun.sat >= 3;
     $("#poseFrame").classList.toggle("bad", bad);
     $("#poseFrameLabel").classList.toggle("bad", bad);
+    if (bad) startViolTone(); else stopViolTone();
 
     if (usable) {
       if (!poseRun.seen) {
@@ -3032,8 +3183,8 @@ async function startPoseSession(id) {
         tip(lv, poseRun.msgShown || want);
         poseRun.tipState = "bad";
         if (!poseRun.badSince) poseRun.badSince = now;
-        // 持续满 2 秒才记一次违规，避免抖动狂记
-        if (now - poseRun.badSince > 2000 && !poseRun.counted) {
+        // 持续满 1 秒才记一次违规，避免抖动狂记
+        if (now - poseRun.badSince > 1000 && !poseRun.counted) {
           poseRun.counted = true;
           poseRun.violations++;
           updatePoseUI();
@@ -3066,7 +3217,31 @@ function stopPoseStream() {
   if (video) video.srcObject = null;
 }
 
+/* 重来：退出当前轮廓，重新走 5 秒准备 */
+function resetPoseAim() {
+  if (!poseRun || poseRun.ended) return;
+  stopAimTicker();
+  poseRun.phase = "aim";
+  poseRun.fr = null;
+  poseRun.buf = [];
+  poseRun.aimStart = 0;
+  poseRun.prepareAt = 0;
+  poseRun.sat = 0;
+  poseRun.badSince = 0;
+  poseRun.counted = false;
+  poseRun.msgShown = "";
+  poseRun.judge = null;
+  $("#poseFrame").classList.add("hidden");
+  $("#poseFrameLabel").classList.add("hidden");
+  stopViolTone();
+  tip("aim", "重新准备 · 5");
+  poseRun.prepareAt = 0;   // 下一帧检测到人后重新起 5 秒倒计时
+  poseRun.tipState = "aim";
+}
+
 function stopPoseSession() {
+  stopAimTicker();
+  stopViolTone();
   stopPoseStream();
   ["#poseFrame", "#poseFrameLabel"].forEach((k) => $(k).classList.add("hidden"));
   poseRun = null;
@@ -3077,6 +3252,8 @@ async function finishPoseSession(done) {
   const run = poseRun;
   if (!run || run.ended) return;
   run.ended = true;
+  if (run.timer) { clearInterval(run.timer); run.timer = null; }
+  stopViolTone();
   stopPoseStream();
 
   const heldSec = Math.max(0, run.total - run.remain);
@@ -3700,6 +3877,13 @@ function initSubHandlers() {
   $("#poseStopBtn").onclick = () => {
     if (!poseRun) return;
     if (confirm("提前结束这段姿态保持？本段不计分。")) finishPoseSession(false);
+  };
+
+  const resetBtn = $("#poseResetBtn");
+  if (resetBtn) resetBtn.onclick = () => {
+    if (!poseRun || poseRun.ended) return;
+    if (!confirm("重新准备？已保持的时长不会清零，但轮廓要重新量一次。")) return;
+    resetPoseAim();
   };
 
   $("#poseRetryBtn").onclick = async () => {
