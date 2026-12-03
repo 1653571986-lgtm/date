@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- BUILD 2026-12-03-FIX5 : 姿态改人形轮廓判定 + 5 秒准备倒计时 + 违规持续警示音 + 我需要重来 -->
+<!-- BUILD 2026-12-03-FIX6 : 轮廓放宽容差 / 重来改为退出回主界面 / 违规与合规提示文案池 -->
 
 <html lang="zh-CN">
 <head>
@@ -1072,7 +1072,7 @@
     <span>当前可得 <b id="poseReward">0</b> 分</span>
   </div>
   <div style="display:flex;gap:10px;width:100%;max-width:420px">
-    <button class="btn ghost" id="poseResetBtn" style="flex:1">我需要重来</button>
+    <button class="btn ghost" id="poseResetBtn" style="flex:1">我需要重来（退出）</button>
     <button class="btn red" id="poseStopBtn" style="flex:1">立即停止（不扣分）</button>
   </div>
 </div>
@@ -2464,11 +2464,11 @@ const ARM_PTS = [13, 14, 15, 16];            // 肘、腕：看见就必须在�
 
 /* ---------- 人形轮廓：比身体略宽一圈，小幅晃动不报，大幅动作必出框 ----------
    轮廓点由锁定帧的肩/髋/膝/鼻算出，归一化坐标 0~1（和 SVG viewBox 0 0 100 100 对应）。 */
-const OUTLINE_W = 1.16;      // 整体放宽系数：轮廓比真实身体宽 16%
-const EDGE_TOL = 0.022;      // 贴边容差，吸收关键点抖动
+const OUTLINE_W = 1.42;      // 整体放宽系数：轮廓比真实身体宽 42%，小幅晃身子不算出框
+const EDGE_TOL = 0.065;      // 贴边容差，吸收关键点抖动、呼吸起伏和小幅挪步
 const AIM_PREPARE_MS = 5000; // 准备倒计时：至少 5 秒
 const AIM_FRAMES = 8;        // 倒计时结束后还需要累计的有效帧
-const SHRINK_LIMIT = 0.78;
+const SHRINK_LIMIT = 0.62;   // 人后退到肩宽只剩六成多才算"走远了"
 
 function buildPoseOutline(pose, st) {
   const ok = (i) => st[i] && (st[i].visibility === undefined || st[i].visibility > 0.35);
@@ -2488,9 +2488,9 @@ function buildPoseOutline(pose, st) {
   const elbowY = shY + (hpY - shY) * 0.55;
   const elbHW  = sw * 0.56 * W;
   const hipHW  = sw * 0.50 * W;
-  const knHW   = sw * 0.36 * W;
+  const knHW   = sw * 0.46 * W;   // 膝盖这段放宽，腿自然张开一点不算出框
   const kneeY  = (st[25].y + st[26].y) / 2 + sw * (pose === "kneel" ? 0.20 : 0.14);
-  const crotchY = hpY + (kneeY - hpY) * 0.45;
+  const crotchY = hpY + (kneeY - hpY) * 0.22;   // 裆部凹口做浅，免得稍微曲膝就掉进凹口
 
   const pts = [
     [cx - headHW * 0.55, headY + sw * 0.07],
@@ -2502,9 +2502,9 @@ function buildPoseOutline(pose, st) {
     [cx + elbHW,  elbowY],
     [cx + hipHW,  hpY],
     [cx + knHW,   kneeY],
-    [cx + sw * 0.06, kneeY],
+    [cx + sw * 0.15, kneeY],
     [cx, crotchY],
-    [cx - sw * 0.06, kneeY],
+    [cx - sw * 0.15, kneeY],
     [cx - knHW,   kneeY],
     [cx - hipHW,  hpY],
     [cx - elbHW,  elbowY],
@@ -2568,6 +2568,73 @@ function polyHit(ol, x, y) {
   return pointInPoly(ol.pts, x, y) || distToPoly(ol.pts, x, y) <= EDGE_TOL;
 }
 
+/* ---------- 提示文案：同一件事换着说，别像复读机 ---------- */
+function partKey(i) {
+  if (i === 0) return "head";
+  if (i === 11 || i === 12) return "shoulder";
+  if (i === 23 || i === 24) return "hip";
+  return "knee";
+}
+const PART_CN = { head: "头", shoulder: "肩膀", hip: "髋部", knee: "膝盖" };
+const LINES = {
+  far: ["离太远了，走近一点", "看不清你了，往前站", "退得有点多，回到刚才的位置"],
+  near: ["离太近了，往后退半步", "镜头快装不下你了，退一点", "贴太近了，往后站站"],
+  out: {
+    head: ["头出框了，站直", "抬头，脑袋回到框里", "别低着，头在框外了", "头偏了，正对镜头"],
+    shoulder: ["肩膀出框了，站正", "侧身了，肩膀转回来", "肩歪了，身体摆正"],
+    hip: ["腰塌下去了，立起来", "髋部出框了，站直", "别弓着背，坐正一点"],
+    knee: ["膝盖出框了，腿收回来", "腿别乱动，站回原位", "迈步了，脚回到刚才那里"]
+  },
+  miss: {
+    head: ["抬头，让我看见你的脸", "头抬一下，看不见了"],
+    shoulder: ["肩膀被挡住了，站正一点", "看不见你的肩膀，转正"],
+    hip: ["看不见你的髋部，站直", "腰那块被挡住了，立起来"],
+    knee: ["看不见你的膝盖，退一点", "膝盖在画面外，往后退半步"]
+  },
+  arm: ["手臂出框了，手背回身后", "手抬起来了，放回背后", "胳膊别乱动，背好", "手，回到身后"],
+  strict: ["又出框了，我还在看着", "第 %N% 次了，站好", "别试探，回到位置上", "再动就再记一次"]
+};
+const LINES_AIM = [
+  "退后一点，膝盖以上要全在画面里", "画面里不够全，往后退半步",
+  "头和膝盖都要进画面，退一点"
+];
+const LINES_NOPERSON = [
+  "站到画面里，让镜头看清你", "人不在画面里，站过来", "镜头没拍到你，往前站一步"
+];
+const LINES_OK = [
+  "很好，就这样", "姿势标准，继续", "手背好了，别偷偷放下来",
+  "肩放平，别耸", "我在看着，稳住", "还有 %T%，撑住",
+  "背挺直，别塌", "别晃，稳住重心", "呼吸放慢，站定",
+  "还有 %T%，别松劲", "眼神别飘，站好", "这个姿势很稳，就它"
+];
+let lastLine = "";
+function pickLine(list) {
+  if (!list || !list.length) return "";
+  let v = list[Math.floor(Math.random() * list.length)];
+  if (list.length > 1 && v === lastLine) v = list[(list.indexOf(v) + 1) % list.length];
+  lastLine = v;
+  return v;
+}
+function remainText(sec) {
+  const s0 = Math.max(0, Math.ceil(sec));
+  if (s0 >= 120) return `${Math.ceil(s0 / 60)} 分钟`;
+  if (s0 >= 60) return `1 分 ${s0 - 60} 秒`;
+  return `${s0} 秒`;
+}
+/* 一次违规说一句：新违规换类型立刻换话，同类型也隔几秒变一句 */
+function badLine(j, n) {
+  const key = (j && j.key) || "out";
+  if (n >= 3 && Math.random() < 0.45) return pickLine(LINES.strict).replace("%N%", n + 1);
+  if (key === "far" || key === "near") return pickLine(LINES[key]);
+  if (key === "arm") return pickLine(LINES.arm);
+  const part = (j && j.part) || "head";
+  const pool = key === "miss" ? LINES.miss[part] : LINES.out[part];
+  return pickLine(pool) || "回到框里";
+}
+function okLine(remain) {
+  return pickLine(LINES_OK).replace("%T%", remainText(remain));
+}
+
 /* ---------- 判定：该在轮廓里的部位是否都在轮廓里 ---------- */
 function judgeFrame(pose, st, ol) {
   if (!ol || !ol.pts) return { ok: true };
@@ -2575,8 +2642,8 @@ function judgeFrame(pose, st, ol) {
   // ① 距离：肩宽相对锁定值变化过大
   const swNow = st[11] && st[12] ? Math.abs(st[11].x - st[12].x) : 0;
   if (ol.sw > 0.01 && st[11] && st[12] && st[11].visibility > 0.5 && st[12].visibility > 0.5) {
-    if (swNow < ol.sw * SHRINK_LIMIT) return { ok: false, level: "aim", msg: "离太远了，靠近一点" };
-    if (swNow > ol.sw * 1.28) return { ok: false, level: "aim", msg: "离太近了，往后退" };
+    if (swNow < ol.sw * SHRINK_LIMIT) return { ok: false, level: "aim", key: "far" };
+    if (swNow > ol.sw * 1.5) return { ok: false, level: "aim", key: "near" };
   }
 
   // ② 头、肩、髋、膝：必须看见且在轮廓内
@@ -2584,10 +2651,10 @@ function judgeFrame(pose, st, ol) {
     const p = st[i];
     if (!p || (p.visibility !== undefined && p.visibility < 0.5)) {
       if (i === 0) continue;      // 低头看不见鼻尖不算错
-      return { ok: false, level: "aim", msg: `看不见你的${PT_NAME[i]}` };
+      return { ok: false, level: "aim", key: "miss", part: partKey(i) };
     }
     if (!polyHit(ol, p.x, p.y)) {
-      return { ok: false, level: "bad", msg: i === 0 ? "头出框了，站直" : `${PT_NAME[i]}出框了，收回来` };
+      return { ok: false, level: "bad", key: "out", part: partKey(i) };
     }
   }
 
@@ -2595,7 +2662,7 @@ function judgeFrame(pose, st, ol) {
   for (const i of ARM_PTS) {
     const p = st[i];
     if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
-    if (!polyHit(ol, p.x, p.y)) return { ok: false, level: "bad", msg: "手臂出框了，手背到身后" };
+    if (!polyHit(ol, p.x, p.y)) return { ok: false, level: "bad", key: "arm" };
   }
 
   return { ok: true };
@@ -3097,7 +3164,7 @@ async function startPoseSession(id) {
                 poseRun.buf.length = 0;
                 poseRun.prepareAt = 0;
                 stopAimTicker();
-                tip("aim", "退后一点，膝盖以上要全在画面里");
+                tip("aim", pickLine(LINES_AIM));
               } else if (poseRun.prepareAt) {
                 tip("aim", "别动，正在确认");
               }
@@ -3160,8 +3227,11 @@ async function startPoseSession(id) {
       }
     }
 
-    // 连续 3 帧（约 360ms）才认定出框，单帧抖动不表
-    const bad = usable && poseRun.seen && poseRun.phase === "run" && poseRun.sat >= 3;
+    // 连续 3 帧才认定，单帧抖动不算；距离远/近只提醒，不记违规
+    const jv = poseRun.phase === "run" ? poseRun.judge : null;
+    const steady = usable && poseRun.seen && poseRun.phase === "run" && poseRun.sat >= 3;
+    const bad = !!(steady && jv && !jv.ok && jv.level !== "aim");
+    const offDist = !!(steady && jv && !jv.ok && jv.level === "aim");
     $("#poseFrame").classList.toggle("bad", bad);
     $("#poseFrameLabel").classList.toggle("bad", bad);
     if (bad) startViolTone(); else stopViolTone();
@@ -3169,18 +3239,19 @@ async function startPoseSession(id) {
     if (usable) {
       if (!poseRun.seen) {
         if (!poseRun.noPersonSince) poseRun.noPersonSince = now;
-        if (now - poseRun.noPersonSince > 3000) { tip("aim", "站到画面里，让镜头看清你"); poseRun.tipState = "aim"; }
+        if (now - poseRun.noPersonSince > 3000) { tip("aim", pickLine(LINES_NOPERSON)); poseRun.tipState = "aim"; }
       } else if (poseRun.phase === "aim") {
         poseRun.noPersonSince = 0;
       } else if (bad) {
         poseRun.noPersonSince = 0;
-        const want = (poseRun.judge && poseRun.judge.msg) || "回到框里";
-        if (want !== poseRun.msgShown) {
-          poseRun.msgCnt = (poseRun.msgCnt || 0) + 1;
-          if (poseRun.msgCnt >= 3) { poseRun.msgShown = want; poseRun.msgCnt = 0; }
-        } else { poseRun.msgCnt = 0; }
-        const lv = poseRun.judge && poseRun.judge.level === "aim" ? "aim" : "bad";
-        tip(lv, poseRun.msgShown || want);
+        const j = poseRun.judge || {};
+        const lv = j.level === "aim" ? "aim" : "bad";
+        const stamp = `${j.key || "out"}:${j.part || ""}`;
+        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > 2600) {
+          poseRun.msgKey = stamp;
+          poseRun.msgAt = now;
+          tip(lv, badLine(j, poseRun.violations));
+        }
         poseRun.tipState = "bad";
         if (!poseRun.badSince) poseRun.badSince = now;
         // 持续满 1 秒才记一次违规，避免抖动狂记
@@ -3189,11 +3260,32 @@ async function startPoseSession(id) {
           poseRun.violations++;
           updatePoseUI();
         }
+      } else if (offDist) {
+        // 站远了、贴太近：提醒你回位置，但不扣分、不计违规，计时也先停
+        poseRun.noPersonSince = 0;
+        if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
+        const stamp = `d:${jv.key}`;
+        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > 2600) {
+          poseRun.msgKey = stamp;
+          poseRun.msgAt = now;
+          tip("aim", badLine(jv, poseRun.violations));
+        }
+        poseRun.tipState = "bad";
       } else {
         poseRun.noPersonSince = 0;
         if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
-        if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", "很好，保持住"); }
-        else if (now - poseRun.okAt > 1200) hideTip();
+        poseRun.msgKey = "";
+        if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", okLine(poseRun.remain)); }
+        else if (now - poseRun.okAt > 1800) hideTip();
+        // 合格时也隔 9~14 秒搭一句话，让人知道有人在看着，不是没人管
+        if (!poseRun.okSay) { poseRun.okSay = now; poseRun.okGap = 9000 + Math.random() * 5000; }
+        if (now - poseRun.okSay > poseRun.okGap && now - poseRun.okAt > 2600) {
+          poseRun.okSay = now;
+          poseRun.okGap = 9000 + Math.random() * 5000;
+          tip("ok", okLine(poseRun.remain));
+          poseRun.tipState = "recover";
+          poseRun.okAt = now;
+        }
         // 姿势合格才走表
         poseRun.remain = Math.max(0, poseRun.remain - dt);
         updatePoseUI();
@@ -3882,8 +3974,9 @@ function initSubHandlers() {
   const resetBtn = $("#poseResetBtn");
   if (resetBtn) resetBtn.onclick = () => {
     if (!poseRun || poseRun.ended) return;
-    if (!confirm("重新准备？已保持的时长不会清零，但轮廓要重新量一次。")) return;
-    resetPoseAim();
+    if (!confirm("退出这次监测？会关掉摄像头回到主界面，本段不计分，可以重新点「我准备好了」再来。")) return;
+    stopPoseSession();
+    renderPostures();
   };
 
   $("#poseRetryBtn").onclick = async () => {
