@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- BUILD 2026-12-03-FIX6 : 轮廓放宽容差 / 重来改为退出回主界面 / 违规与合规提示文案池 -->
+<!-- BUILD 2026-12-03-FIX7 : 倒计时框线冻结 / 手臂三档可见度+纵深+5帧投票 / 违规四级语气与文案池 -->
 
 <html lang="zh-CN">
 <head>
@@ -384,6 +384,13 @@
   .pose-frame.bad #poseMask{fill:rgba(80,8,8,.5)}
   .pose-frame-label{position:absolute;transform:translateX(-50%);font-size:12px;font-weight:800;color:rgba(255,214,102,.95);white-space:nowrap;pointer-events:none;text-shadow:0 1px 5px #000}
   .pose-frame-label.bad{color:#fca5a5}
+  /* 语气第 3、4 档：框线加粗、红光往外冒，第 4 档整块抖 */
+  #poseOverlay[data-tone="3"] .pose-frame path{stroke-width:2.6}
+  #poseOverlay[data-tone="3"] #poseMask{fill:rgba(120,10,10,.55)}
+  #poseOverlay[data-tone="4"] .pose-frame path{stroke-width:3.4}
+  #poseOverlay[data-tone="4"] #poseMask{fill:rgba(140,8,8,.62)}
+  #poseOverlay[data-tone="4"] .pose-video-wrap{animation:poseBadPulse .7s ease-in-out infinite}
+  @keyframes poseBadPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.0)}50%{box-shadow:0 0 0 6px rgba(239,68,68,.55)}}
   .pose-count{font-size:clamp(52px,15vw,84px);font-weight:900;font-variant-numeric:tabular-nums;color:var(--accent);line-height:1}
   .pose-meta{font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;justify-content:center}
   .pose-meta b{color:var(--text)}
@@ -398,6 +405,10 @@
   }
   .pose-prompt.aim{background:rgba(245,158,11,.96);box-shadow:0 10px 34px rgba(245,158,11,.32)}
   .pose-prompt.ok{background:rgba(34,197,94,.96);box-shadow:0 10px 34px rgba(34,197,94,.3)}
+  /* 语气越重，字越大、边框越红、抖一下；第 4 档不再解释，只剩命令 */
+  .pose-prompt.tone3{background:rgba(220,38,38,.97);color:#fff;font-weight:900;letter-spacing:.06em;box-shadow:0 12px 40px rgba(220,38,38,.5);transform:scale(1.06)}
+  .pose-prompt.tone4{background:rgba(153,27,27,.98);color:#ffe4e6;font-weight:900;letter-spacing:.12em;box-shadow:0 14px 46px rgba(153,27,27,.6);transform:scale(1.1);animation:poseShake .5s ease-in-out infinite}
+  @keyframes poseShake{0%,100%{transform:translateX(0) scale(1.1)}25%{transform:translateX(-2px) scale(1.1)}75%{transform:translateX(2px) scale(1.1)}}
   @keyframes tipIn{from{transform:scale(.94);opacity:.6}to{transform:scale(1);opacity:1}}
   .pose-bar{width:100%;max-width:460px;height:8px;border-radius:8px;background:#1f2330;overflow:hidden}
   .pose-bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:100%}
@@ -2469,6 +2480,10 @@ const EDGE_TOL = 0.065;      // 贴边容差，吸收关键点抖动、呼吸起
 const AIM_PREPARE_MS = 5000; // 准备倒计时：至少 5 秒
 const AIM_FRAMES = 8;        // 倒计时结束后还需要累计的有效帧
 const SHRINK_LIMIT = 0.62;   // 人后退到肩宽只剩六成多才算"走远了"
+const ARM_VIS_SEE = 0.65;    // 手臂可见度高于它＝明确看得见，必须合规
+const ARM_VIS_BEHIND = 0.35; // 低于它才认定手真的背在身后，放行
+const ARM_Z_SHIFT = 0.10;    // 手相对锁定时的位置往前挪超过这个量，就算没背好
+const ARM_VOTE = 3;          // 最近 5 帧里有 3 帧判违规才算违规
 
 function buildPoseOutline(pose, st) {
   const ok = (i) => st[i] && (st[i].visibility === undefined || st[i].visibility > 0.35);
@@ -2514,6 +2529,16 @@ function buildPoseOutline(pose, st) {
   ];
 
   return { pts, cx, top: headY, bot: kneeY, sw, pose };
+}
+
+/* 整框平移（预览阶段人挪了位置才用，尺寸一点不变） */
+function shiftOutline(ol, dx) {
+  if (!ol || !ol.pts) return ol;
+  return {
+    ...ol,
+    cx: ol.cx + dx,
+    pts: ol.pts.map(([x, y]) => [x + dx, y])
+  };
 }
 
 /* 用若干帧的中位点算轮廓，锁定后不再变 */
@@ -2568,7 +2593,7 @@ function polyHit(ol, x, y) {
   return pointInPoly(ol.pts, x, y) || distToPoly(ol.pts, x, y) <= EDGE_TOL;
 }
 
-/* ---------- 提示文案：同一件事换着说，别像复读机 ---------- */
+/* ---------- 提示文案：同一件事换着说，越不改口越重 ---------- */
 function partKey(i) {
   if (i === 0) return "head";
   if (i === 11 || i === 12) return "shoulder";
@@ -2576,9 +2601,14 @@ function partKey(i) {
   return "knee";
 }
 const PART_CN = { head: "头", shoulder: "肩膀", hip: "髋部", knee: "膝盖" };
+
+/* 距离、看不清、不在画面里这类，跟姿势无关的通用话 */
 const LINES = {
   far: ["离太远了，走近一点", "看不清你了，往前站", "退得有点多，回到刚才的位置"],
   near: ["离太近了，往后退半步", "镜头快装不下你了，退一点", "贴太近了，往后站站"],
+  aim: ["退后一点，膝盖以上要全在画面里", "画面里不够全，往后退半步", "头和膝盖都要进画面，退一点"],
+  noperson: ["站到画面里，让镜头看清你", "人不在画面里，站过来", "镜头没拍到你，往前站一步"],
+  armUnsure: ["手看不清，背到身后", "手别挡着，背回去让我看见", "手的位置看不准，摆正"],
   out: {
     head: ["头出框了，站直", "抬头，脑袋回到框里", "别低着，头在框外了", "头偏了，正对镜头"],
     shoulder: ["肩膀出框了，站正", "侧身了，肩膀转回来", "肩歪了，身体摆正"],
@@ -2590,29 +2620,81 @@ const LINES = {
     shoulder: ["肩膀被挡住了，站正一点", "看不见你的肩膀，转正"],
     hip: ["看不见你的髋部，站直", "腰那块被挡住了，立起来"],
     knee: ["看不见你的膝盖，退一点", "膝盖在画面外，往后退半步"]
-  },
-  arm: ["手臂出框了，手背回身后", "手抬起来了，放回背后", "胳膊别乱动，背好", "手，回到身后"],
-  strict: ["又出框了，我还在看着", "第 %N% 次了，站好", "别试探，回到位置上", "再动就再记一次"]
+  }
 };
-const LINES_AIM = [
-  "退后一点，膝盖以上要全在画面里", "画面里不够全，往后退半步",
-  "头和膝盖都要进画面，退一点"
-];
-const LINES_NOPERSON = [
-  "站到画面里，让镜头看清你", "人不在画面里，站过来", "镜头没拍到你，往前站一步"
-];
-const LINES_OK = [
-  "很好，就这样", "姿势标准，继续", "手背好了，别偷偷放下来",
-  "肩放平，别耸", "我在看着，稳住", "还有 %T%，撑住",
-  "背挺直，别塌", "别晃，稳住重心", "呼吸放慢，站定",
-  "还有 %T%，别松劲", "眼神别飘，站好", "这个姿势很稳，就它"
-];
-let lastLine = "";
-function pickLine(list) {
-  if (!list || !list.length) return "";
-  let v = list[Math.floor(Math.random() * list.length)];
-  if (list.length > 1 && v === lastLine) v = list[(list.indexOf(v) + 1) % list.length];
-  lastLine = v;
+
+/* 姿态 × 级别：1 就事论事 → 2 不耐烦 → 3 训斥 → 4 冷命令 */
+const LINE_BANK = {
+  stand: {
+    ok: [
+      "站得还行，别得意", "腿在抖？才几分钟", "我盯着呢，眼神收回来", "肩别耸，装也要装稳",
+      "还有 %T%，敢乱动试试", "就这样站着，别找存在感", "重心放稳，别左右晃", "手背好，别偷偷往前提",
+      "站直了，别塌腰", "站得挺像回事，继续保持", "别以为我看不见你偷懒", "呼吸匀一点，别急",
+      "站姿还行，给你记着", "晃一下就当我没看见？", "抬头挺胸，别耷拉着", "时间还长，别急着松劲",
+      "站得稳，才算有点样子", "别东张西望，看前面", "还有 %T%，站不住就直说", "保持住，别自作聪明",
+      "站好了，别让我重复", "稳住，我看着表呢"
+    ],
+    bad: [
+      [
+        "站回去，位置偏了", "手放回身后", "头抬起来", "腿别迈出去", "站正一点", "别歪，回位置"
+      ],
+      [
+        "又来了，站好", "说了几遍了，手背回去", "别磨蹭，回去站定", "这点动静都要提醒？",
+        "又出框，站不住就认", "挪一步就当我看不见？"
+      ],
+      [
+        "第 %N% 次了，还想不想站完", "站个姿势都做不好，今天别想轻松", "再动，惩罚次数我记上了",
+        "我数着呢，别挑战耐心", "手在动，我看得很清楚", "别试探我，回去站好"
+      ],
+      [
+        "站好。", "回去。", "别让我再开口。", "最后一次提醒。", "站回去，立刻。", "别再动。"
+      ]
+    ]
+  },
+  kneel: {
+    ok: [
+      "跪稳了，别东倒西歪", "腰背挺直，跪相要好看", "膝盖别挪，数着时间呢", "跪好，别让我说第二遍",
+      "手背身后，别乱放", "还有 %T%，跪住了", "这个跪姿还行，别松", "别一屁股坐下去，跪着",
+      "重心压低，稳一点", "抬头，别缩着脖子", "跪得像样点，我在看", "别偷偷换腿，我都看得见",
+      "膝盖老实点，别蹭", "跪得稳，才有点规矩", "时间没到，别急着起", "背别塌，撑住",
+      "还有 %T%，跪不住就说话", "姿势对了，别自己加戏", "老实跪着，别晃", "就这样，别乱动",
+      "看着呢，别偷懒", "膝盖贴地，别悬着"
+    ],
+    bad: [
+      [
+        "膝盖贴回去", "手背身后", "身子摆正", "别歪，跪直", "头抬起来", "跪回原位"
+      ],
+      [
+        "又歪，跪稳", "说几遍了，跪好", "别蹭，跪定", "这点都守不住？", "又晃，跪不老实",
+        "手往哪放呢，背回去"
+      ],
+      [
+        "第 %N% 次，跪姿都守不住", "再动，今天就多跪十分钟", "跪成这样，还想加分？",
+        "我看着表，也看着你", "这点时间都跪不住？", "别拿姿势糊弄我"
+      ],
+      [
+        "跪好。", "回去跪着。", "别逼我加时间。", "最后一遍。", "跪回去，立刻。", "别再动。"
+      ]
+    ]
+  }
+};
+
+/* 每个池子一套洗牌队列：一轮抽完再重洗，新一轮第一条不撞上一轮最后一条 */
+const poolState = new Map();
+function pickFrom(id, arr) {
+  if (!arr || !arr.length) return "";
+  let st0 = poolState.get(id);
+  if (!st0 || st0.src !== arr) { st0 = { src: arr, q: [], last: "" }; poolState.set(id, st0); }
+  if (!st0.q.length) {
+    st0.q = arr.slice();
+    for (let i = st0.q.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = st0.q[i]; st0.q[i] = st0.q[j]; st0.q[j] = t;
+    }
+    if (st0.q.length > 1 && st0.q[0] === st0.last) st0.q.push(st0.q.shift());
+  }
+  const v = st0.q.shift();
+  st0.last = v;
   return v;
 }
 function remainText(sec) {
@@ -2621,23 +2703,100 @@ function remainText(sec) {
   if (s0 >= 60) return `1 分 ${s0 - 60} 秒`;
   return `${s0} 秒`;
 }
-/* 一次违规说一句：新违规换类型立刻换话，同类型也隔几秒变一句 */
-function badLine(j, n) {
+
+/* 第几档语气：按违规次数 + 本次连续违规时长，连续合规久了会降回来 */
+function violLevel(run) {
+  const n = (run && run.violations) || 0;
+  let lv = n >= 8 ? 4 : n >= 5 ? 3 : n >= 3 ? 2 : 1;
+  const now = performance.now();
+  const dur = run && run.badSince ? (now - run.badSince) / 1000 : 0;
+  if (dur > 12) lv = Math.max(lv, 4);
+  else if (dur > 6) lv = Math.max(lv, 3);
+  else if (dur > 3) lv = Math.max(lv, 2);
+  const calm = (run && run.okStreak) || 0;
+  if (calm > 20) lv = Math.max(1, lv - 1);
+  if (calm > 40) lv = Math.max(1, lv - 1);
+  return lv;
+}
+/* 越重说得越快：2.6s → 1.4s */
+function violGap(lv) { return [2600, 2200, 1800, 1400][Math.min(3, Math.max(0, lv - 1))]; }
+
+function badLine(j, run) {
+  const pose = (run && run.task && run.task.pose) || "stand";
+  const bank = LINE_BANK[pose] || LINE_BANK.stand;
+  const lv = violLevel(run || {});
   const key = (j && j.key) || "out";
-  if (n >= 3 && Math.random() < 0.45) return pickLine(LINES.strict).replace("%N%", n + 1);
-  if (key === "far" || key === "near") return pickLine(LINES[key]);
-  if (key === "arm") return pickLine(LINES.arm);
-  const part = (j && j.part) || "head";
-  const pool = key === "miss" ? LINES.miss[part] : LINES.out[part];
-  return pickLine(pool) || "回到框里";
+  const n = (run && run.violations) || 0;
+
+  if (key === "far" || key === "near" || key === "miss") {
+    if (key === "miss") return pickFrom("miss:" + ((j && j.part) || "head"), LINES.miss[(j && j.part) || "head"]);
+    return pickFrom("g:" + key, LINES[key]);
+  }
+  if (key === "armUnsure") return pickFrom("g:armUnsure", LINES.armUnsure);
+
+  // 第一档还告诉你具体哪儿出框了，之后就换成更直接的话
+  if (lv <= 1 && key === "out") {
+    const part = (j && j.part) || "head";
+    return pickFrom("out:" + part, LINES.out[part]);
+  }
+  if (key === "arm" && lv <= 1) {
+    return pickFrom("arm1", ["手臂出框了，手背回身后", "手抬起来了，放回背后", "胳膊别乱动，背好"]);
+  }
+  const pool = bank.bad[Math.min(3, lv - 1)] || bank.bad[0];
+  return pickFrom(`bad:${pose}:${lv}`, pool).replace("%N%", n + 1);
 }
-function okLine(remain) {
-  return pickLine(LINES_OK).replace("%T%", remainText(remain));
+function okLine(run) {
+  const pose = (run && run.task && run.task.pose) || "stand";
+  const bank = LINE_BANK[pose] || LINE_BANK.stand;
+  return pickFrom(`ok:${pose}`, bank.ok).replace("%T%", remainText((run && run.remain) || 0));
 }
+/* 合规时多久搭一句话：5~20 秒随机 */
+function okGapMs() { return 5000 + Math.random() * 15000; }
 
 /* ---------- 判定：该在轮廓里的部位是否都在轮廓里 ---------- */
-function judgeFrame(pose, st, ol) {
-  if (!ol || !ol.pts) return { ok: true };
+/* 手臂单列出来：模型对手臂最不准，所以给它三档可见度 + 3D 纵深 + 几何约束，
+   结果交给主循环做 5 帧投票，不在这里直接下结论。 */
+/* 手腕相对同侧髋的纵深差（米）：手越在身后，值越负 */
+function armDepth(wsm) {
+  if (!wsm) return null;
+  const pairs = [[15, 23], [16, 24]];
+  const vals = pairs.map(([w, h]) => (wsm[w] && wsm[h] ? (wsm[w].z || 0) - (wsm[h].z || 0) : null)).filter((v) => v !== null);
+  if (!vals.length) return null;
+  return vals.reduce((a, b) => a + b, 0) / vals.length;
+}
+
+function judgeArms(st, ol, wsm, zBase) {
+  const out = { bad: false, unsure: false, dz: null };
+  if (!ol || !ol.pts) return out;
+  const cx = ol.cx, sw = ol.sw;
+  const sides = [[13, 15, 11, 23], [14, 16, 12, 24]];  // 肘、腕、肩、髋
+  for (const [ie, iw, is, ih] of sides) {
+    const e = st[ie], w = st[iw];
+    const visE = e && e.visibility !== undefined ? e.visibility : (e ? 1 : 0);
+    const visW = w && w.visibility !== undefined ? w.visibility : (w ? 1 : 0);
+    const vis = Math.max(visE, visW);
+    if (!e && !w) continue;
+    if (vis < ARM_VIS_BEHIND) continue;              // 看不见＝真的背在身后
+    if (vis < ARM_VIS_SEE) { out.unsure = true; continue; }  // 半清不楚：不算过，也不算错
+
+    // ① 几何：腕不能离躯干中线太远（抓手放前面、扶腰）
+    if (w && Math.abs(w.x - cx) > sw * 0.58) { out.bad = true; continue; }
+    if (e && Math.abs(e.x - cx) > sw * 0.66) { out.bad = true; continue; }
+    // ② 2D：可见就得在轮廓里
+    if (w && !polyHit(ol, w.x, w.y)) { out.bad = true; continue; }
+    if (e && !polyHit(ol, e.x, e.y)) { out.bad = true; continue; }
+    // ③ 3D：跟"锁定那一刻的手位"比，手往前挪了就是没背好（不依赖绝对阈值）
+    if (wsm && wsm[iw] && wsm[ih]) {
+      const dz = (wsm[iw].z || 0) - (wsm[ih].z || 0);
+      out.dz = out.dz === null ? dz : (out.dz + dz) / 2;
+      if (typeof zBase === "number" && dz - zBase > ARM_Z_SHIFT) out.unsure = true;
+    }
+  }
+  return out;
+}
+
+function judgeFrame(pose, st, ol, wsm, zBase) {
+  if (!ol || !ol.pts) return { ok: true, armBad: false, armUnsure: false };
 
   // ① 距离：肩宽相对锁定值变化过大
   const swNow = st[11] && st[12] ? Math.abs(st[11].x - st[12].x) : 0;
@@ -2658,39 +2817,49 @@ function judgeFrame(pose, st, ol) {
     }
   }
 
-  // ③ 肘、腕：看得见就必须在轮廓内；看不见＝背在身后，算合格
-  for (const i of ARM_PTS) {
-    const p = st[i];
-    if (!p || (p.visibility !== undefined && p.visibility < 0.5)) continue;
-    if (!polyHit(ol, p.x, p.y)) return { ok: false, level: "bad", key: "arm" };
-  }
+  // ③ 手臂：这里只给状态，是否算违规看主循环的投票
+  const arm = judgeArms(st, ol, wsm, zBase);
+  if (arm.bad) return { ok: false, level: "bad", key: "arm", armBad: true, armUnsure: false, dz: arm.dz };
+  if (arm.unsure) return { ok: false, level: "aim", key: "armUnsure", armBad: false, armUnsure: true, dz: arm.dz };
 
-  return { ok: true };
+  return { ok: true, armBad: false, armUnsure: false, dz: arm.dz };
 }
 
 /* ---------- 违规音效：持续违规就持续响，回到框里立刻停 ---------- */
+/* 持续违规越久，声音越低越连：前两档单响，后两档连响两声 */
 let violToneTimer = null;
-function violBeep() {
+let violToneLv = 0;
+function violBeep(lv) {
   try {
     const ctx = getAudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "square";
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.16);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.18);
+    const t0 = ctx.currentTime;
+    const freq = lv >= 3 ? 600 : 880;
+    const times = lv >= 3 ? 2 : 1;
+    for (let k = 0; k < times; k++) {
+      const at = t0 + k * 0.14;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(lv >= 3 ? 0.17 : 0.14, at + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(at); osc.stop(at + 0.15);
+    }
   } catch (e) {}
 }
-function startViolTone() {
-  if (violToneTimer) return;
-  violBeep();
-  violToneTimer = setInterval(violBeep, 650);
+function startViolTone(lv) {
+  lv = lv || 1;
+  if (violToneTimer && violToneLv === lv) return;
+  stopViolTone();
+  violToneLv = lv;
+  violBeep(lv);
+  violToneTimer = setInterval(() => violBeep(violToneLv), lv >= 3 ? 900 : 650);
 }
 function stopViolTone() {
   if (violToneTimer) { clearInterval(violToneTimer); violToneTimer = null; }
+  violToneLv = 0;
 }
 
 /* 视频 cover 铺满元素时的换算参数 */
@@ -2735,14 +2904,16 @@ function startAimTicker() {
   }, 120);
 }
 
-function tip(level, msg) {
+function tip(level, msg, tone) {
   const el = $("#posePrompt");
   if (!el) return;
-  if (el.dataset.msg === msg && el.dataset.lv === level) return;
+  const t = String(tone || 0);
+  if (el.dataset.msg === msg && el.dataset.lv === level && el.dataset.tone === t) return;
   el.dataset.msg = msg;
   el.dataset.lv = level;
+  el.dataset.tone = t;
   el.textContent = msg;
-  el.className = `pose-prompt ${level}`;
+  el.className = `pose-prompt ${level}${t !== "0" ? " tone" + t : ""}`;
 }
 function hideTip() {
   const el = $("#posePrompt");
@@ -3154,8 +3325,39 @@ async function startPoseSession(id) {
             const ready = MUST_PTS.every((i) => st[i] && (st[i].visibility === undefined || st[i].visibility >= 0.55));
 
             // 站好了就跟着人画虚线轮廓，SUB 能自己看到有没有对上
-            const preview = ready ? buildPoseOutline(poseRun.task.pose, st) : null;
-            if (preview) renderPoseFrame(preview, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
+            // 准备阶段顺便量一下"手在身后"的纵深基准，锁定后不再更新
+            if (ready && poseRun.wsm) {
+              const dz0 = armDepth(poseRun.wsm);
+              if (dz0 !== null) poseRun.zBase = dz0;
+            }
+            // 预览轮廓：站好后第一帧算一版就钉死，只跟随整体平移，绝不按当前肩宽缩放
+            if (ready && st[11] && st[12] && st[25] && st[26]) {
+              const cxNow = (st[11].x + st[12].x) / 2;
+              const kY = (st[25].y + st[26].y) / 2;
+              const shY = (st[11].y + st[12].y) / 2;
+              const hNow = kY - shY;   // 肩到膝，比鼻尖稳，不会因为抬头低头就重算
+              if (!poseRun.pv) {
+                poseRun.pv = buildPoseOutline(poseRun.task.pose, st);
+                if (poseRun.pv) { poseRun.pvCx = poseRun.pv.cx; poseRun.pvH = Math.max(0.01, hNow); }
+              } else {
+                if (Math.abs(cxNow - poseRun.pvCx) > 0.08) {
+                  poseRun.pv = shiftOutline(poseRun.pv, cxNow - poseRun.pvCx);
+                  poseRun.pvCx = cxNow;
+                }
+                // 站起来或蹲下去了才重算：要连续 3 帧都超阈值，单帧跳变不算
+                const hDiff = Math.abs(hNow - poseRun.pvH) / poseRun.pvH;
+                poseRun.hBad = hDiff > 0.28 ? (poseRun.hBad || 0) + 1 : 0;
+                if (poseRun.hBad >= 3) {
+                  poseRun.hBad = 0;
+                  poseRun.pv = buildPoseOutline(poseRun.task.pose, st);
+                  if (poseRun.pv) { poseRun.pvCx = poseRun.pv.cx; poseRun.pvH = Math.max(0.01, hNow); }
+                  poseRun.buf.length = 0;
+                  poseRun.prepareAt = now;
+                  startAimTicker();
+                }
+              }
+            }
+            if (poseRun.pv) renderPoseFrame(poseRun.pv, (POSE_FRAME[poseRun.task.pose] || POSE_FRAME.stand).label);
 
             if (!ready) {
               poseRun.missed = (poseRun.missed || 0) + 1;
@@ -3164,7 +3366,7 @@ async function startPoseSession(id) {
                 poseRun.buf.length = 0;
                 poseRun.prepareAt = 0;
                 stopAimTicker();
-                tip("aim", pickLine(LINES_AIM));
+                tip("aim", pickFrom("g:aim", LINES.aim));
               } else if (poseRun.prepareAt) {
                 tip("aim", "别动，正在确认");
               }
@@ -3210,7 +3412,23 @@ async function startPoseSession(id) {
             poseRun.seen = true;
           } else {
             // ---------- 阶段二：只看该在框里的部位在不在框里 ----------
-            const j = judgeFrame(poseRun.task.pose, st, poseRun.fr);
+            const j0 = judgeFrame(poseRun.task.pose, st, poseRun.fr, poseRun.wsm, poseRun.zBase);
+            // 手臂单独投票：最近 5 次检测里 3 次判错才算错，半清不楚也算一类
+            const hist = poseRun.armHist || (poseRun.armHist = []);
+            hist.push(j0.key === "arm" ? 2 : (j0.key === "armUnsure" ? 1 : 0));
+            if (hist.length > 5) hist.shift();
+            const nBadArm = hist.filter((v) => v === 2).length;
+            const nUnArm = hist.filter((v) => v === 1).length;
+            let j = j0;
+            if (j0.key === "arm") {
+              j = nBadArm >= ARM_VOTE ? j0 : (nUnArm >= ARM_VOTE ? { ok: false, level: "aim", key: "armUnsure" } : { ok: true });
+            } else if (j0.key === "armUnsure") {
+              j = nBadArm >= ARM_VOTE ? { ok: false, level: "bad", key: "arm" } : (nUnArm >= ARM_VOTE ? j0 : { ok: true });
+            } else if (nBadArm >= ARM_VOTE) {
+              j = { ok: false, level: "bad", key: "arm" };
+            } else if (nUnArm >= ARM_VOTE && j0.ok) {
+              j = { ok: false, level: "aim", key: "armUnsure" };
+            }
             poseRun.judge = j;
             poseRun.sat = Math.max(-3, Math.min(4, (poseRun.sat || 0) + (j.ok ? -1 : 1)));
             poseRun.seen = true;
@@ -3232,25 +3450,29 @@ async function startPoseSession(id) {
     const steady = usable && poseRun.seen && poseRun.phase === "run" && poseRun.sat >= 3;
     const bad = !!(steady && jv && !jv.ok && jv.level !== "aim");
     const offDist = !!(steady && jv && !jv.ok && jv.level === "aim");
+    const vLv = bad ? violLevel(poseRun) : 0;
     $("#poseFrame").classList.toggle("bad", bad);
     $("#poseFrameLabel").classList.toggle("bad", bad);
-    if (bad) startViolTone(); else stopViolTone();
+    $("#poseOverlay").dataset.tone = bad ? String(Math.min(4, vLv)) : "";
+    if (bad) startViolTone(vLv); else stopViolTone();
 
     if (usable) {
       if (!poseRun.seen) {
         if (!poseRun.noPersonSince) poseRun.noPersonSince = now;
-        if (now - poseRun.noPersonSince > 3000) { tip("aim", pickLine(LINES_NOPERSON)); poseRun.tipState = "aim"; }
+        if (now - poseRun.noPersonSince > 3000) { tip("aim", pickFrom("g:noperson", LINES.noperson)); poseRun.tipState = "aim"; }
       } else if (poseRun.phase === "aim") {
         poseRun.noPersonSince = 0;
       } else if (bad) {
         poseRun.noPersonSince = 0;
+        poseRun.okStreak = 0;
         const j = poseRun.judge || {};
-        const lv = j.level === "aim" ? "aim" : "bad";
+        const lv = violLevel(poseRun);
         const stamp = `${j.key || "out"}:${j.part || ""}`;
-        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > 2600) {
+        // 越重说得越快；同一句话也不会一直挂着
+        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > violGap(lv)) {
           poseRun.msgKey = stamp;
           poseRun.msgAt = now;
-          tip(lv, badLine(j, poseRun.violations));
+          tip("bad", badLine(j, poseRun), lv >= 3 ? lv : 0);
         }
         poseRun.tipState = "bad";
         if (!poseRun.badSince) poseRun.badSince = now;
@@ -3261,28 +3483,30 @@ async function startPoseSession(id) {
           updatePoseUI();
         }
       } else if (offDist) {
-        // 站远了、贴太近：提醒你回位置，但不扣分、不计违规，计时也先停
+        // 站远了、贴太近、手看不清：提醒你回位置，但不扣分、不计违规，计时先停
         poseRun.noPersonSince = 0;
+        poseRun.okStreak = 0;
         if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
         const stamp = `d:${jv.key}`;
-        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > 2600) {
+        if (stamp !== poseRun.msgKey || now - (poseRun.msgAt || 0) > 3000) {
           poseRun.msgKey = stamp;
           poseRun.msgAt = now;
-          tip("aim", badLine(jv, poseRun.violations));
+          tip("aim", badLine(jv, poseRun));
         }
         poseRun.tipState = "bad";
       } else {
         poseRun.noPersonSince = 0;
         if (poseRun.badSince) { poseRun.badSince = 0; poseRun.counted = false; }
         poseRun.msgKey = "";
-        if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", okLine(poseRun.remain)); }
+        poseRun.okStreak = (poseRun.okStreak || 0) + dt;
+        if (poseRun.tipState !== "recover") { poseRun.tipState = "recover"; poseRun.okAt = now; tip("ok", okLine(poseRun)); }
         else if (now - poseRun.okAt > 1800) hideTip();
-        // 合格时也隔 9~14 秒搭一句话，让人知道有人在看着，不是没人管
-        if (!poseRun.okSay) { poseRun.okSay = now; poseRun.okGap = 9000 + Math.random() * 5000; }
+        // 合格时也时不时搭句话，5~20 秒随机一句，让人知道有人在看着
+        if (!poseRun.okSay) { poseRun.okSay = now; poseRun.okGap = okGapMs(); }
         if (now - poseRun.okSay > poseRun.okGap && now - poseRun.okAt > 2600) {
           poseRun.okSay = now;
-          poseRun.okGap = 9000 + Math.random() * 5000;
-          tip("ok", okLine(poseRun.remain));
+          poseRun.okGap = okGapMs();
+          tip("ok", okLine(poseRun));
           poseRun.tipState = "recover";
           poseRun.okAt = now;
         }
@@ -3334,6 +3558,8 @@ function resetPoseAim() {
 function stopPoseSession() {
   stopAimTicker();
   stopViolTone();
+  const ov = $("#poseOverlay");
+  if (ov) delete ov.dataset.tone;
   stopPoseStream();
   ["#poseFrame", "#poseFrameLabel"].forEach((k) => $(k).classList.add("hidden"));
   poseRun = null;
